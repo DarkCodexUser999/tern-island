@@ -162,8 +162,10 @@ const World = (() => {
       }
   }
   // Highest surface you could be standing on at height y
+  const ROAD = .07, lanes = new Map();
+  const onRoad = (x, z) => { const l = lanes.get(key(Math.floor(x / BIN), Math.floor(z / BIN))); return !!l && l.some(r => { const t = (x - r.x) * r.ux + (z - r.z) * r.uz; return t > -.2 && t < r.len + .2 && Math.abs((x - r.x) * r.uz - (z - r.z) * r.ux) < r.half; }); };
   function floor(x, z, y = 1e9, step = .6) {
-    let h = terrain(x, z);
+    let h = terrain(x, z) + (onRoad(x, z) ? ROAD : 0);
     near(x, z, .1, b => { if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + step && b.y1 > h) h = b.y1; });
     return h;
   }
@@ -214,6 +216,10 @@ const World = (() => {
   street([[-180, 340], [-180, 186]], 10, false);
   street([[300, 340], [300, 186]], 10, false);
   const segs = roads.flatMap(r => r.points.slice(1).map((b, i) => [r.points[i], b, r.w]));
+  for (const [[ax, az], [bx, bz], w] of segs) {
+    const len = Math.hypot(bx - ax, bz - az), r = { x: ax, z: az, ux: (bx - ax) / len, uz: (bz - az) / len, len, half: w / 2 }, c = v => Math.floor(v / BIN);
+    for (let i = c(Math.min(ax, bx) - w / 2); i <= c(Math.max(ax, bx) + w / 2); i++) for (let j = c(Math.min(az, bz) - w / 2); j <= c(Math.max(az, bz) + w / 2); j++) { const k = key(i, j); if (!lanes.has(k)) lanes.set(k, []); lanes.get(k).push(r); }
+  }
   function roadGap(x, z) {
     let m = 1e9;
     for (const [[ax, az], [bx, bz], w] of segs) {
@@ -276,16 +282,16 @@ const World = (() => {
       const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (N.getY(i) < 0) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
       M.add(g, color, 0, 0, 0);
     };
-    for (const r of roads) { ribbon(r.points, r.w, C.road, G, .07); ribbon(r.points, .28, C.cream, P, .1, 1); }
+    for (const r of roads) { ribbon(r.points, r.w, C.road, G, ROAD); ribbon(r.points, .28, C.cream, P, .1, 1); }
     for (const x of xs) for (const z of zs) G.box(x, .02, z, 11, .06, 11, C.road);
     [[-60, 262], [60, 262]].forEach(([x, z]) => G.box(x, .02, z, 11, .06, 11, C.road));
 
     // ---- airfield surfaces ----
-    const flat = (x, z, w, d, c) => G.box(x, -.02, z, w, .08, d, c), mark = (x, z, w, d, c = C.white, ry = 0) => P.box(x, .06, z, w, .04, d, c, ry);
-    flat(0, 0, 940, 46, C.asphalt); flat(0, 72, 900, 20, C.asphalt); K.box(-50, -.02, 149, 760, .08, 78, '#8a8780');
+    const flat = (x, z, w, d, c, M = G) => { M.box(x, -.02, z, w, .08, d, c); solid(x, z, w, d, -1, .06); }, mark = (x, z, w, d, c = C.white, ry = 0) => P.box(x, .06, z, w, .04, d, c, ry);
+    flat(0, 0, 940, 46, C.asphalt); flat(0, 72, 900, 20, C.asphalt); flat(-50, 149, 760, 78, '#8a8780', K);
     [-440, -150, 150, 440].forEach(x => flat(x, 40, 20, 50, C.asphalt));
     [-300, -150, 0, 150].forEach(x => flat(x, 96, 20, 32, C.asphalt));
-    K.box(0, -.02, 222, 150, .1, 44, '#a5a199'); PV.box(0, -.02, 250, 150, .1, 13, C.pave); flat(140, 290, 130, 66, '#454648'); PV.box(0, -.02, 193, 150, .08, 15, C.pave); flat(69, 290, 12, 9, C.road);
+    K.box(0, -.02, 222, 150, .1, 44, '#a5a199'); solid(0, 222, 150, 44, -1, .08); PV.box(0, -.02, 250, 150, .1, 13, C.pave); solid(0, 250, 150, 13, -1, .08); flat(140, 290, 130, 66, '#454648'); flat(0, 193, 150, 15, C.pave, PV); flat(69, 290, 12, 9, C.road);
     for (let x = -390; x <= 390; x += 40) mark(x, 0, 22, .9);
     mark(0, -21.5, 930, .7); mark(0, 21.5, 930, .7);
     for (const s of [-1, 1]) {
@@ -535,5 +541,6 @@ const World = (() => {
     return r > 860 ? 'The shore' : 'Island meadows';
   }
 
-  return { world, grid, SEG, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
+  const indoors = (x, z) => Math.abs(x) < 75 && Math.abs(z - 222) < 21.5;
+  return { world, grid, SEG, indoors, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
 })();

@@ -60,7 +60,7 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
     <div id="stick"><i></i></div>
     <button id="bUse" style="right:18px;bottom:104px">Get in</button>
     <button id="bJump" style="right:92px;bottom:56px">Jump</button>
-    <button id="bUp" style="right:18px;bottom:26px">Run</button>
+    <button id="bUp" style="right:18px;bottom:26px">Sprint</button>
     <button id="bDown" style="right:92px;bottom:130px" hidden>Slower</button>
   </div>
   <canvas id="big" width="1000" height="1000" hidden></canvas>
@@ -84,7 +84,7 @@ try {
   const base = await import('three'), add = p => import('three/addons/' + p);
   const extra = await Promise.all(['postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/GTAOPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/OutputPass.js', 'geometries/RoundedBoxGeometry.js'].map(add));
   window.THREE = Object.assign({}, base, ...extra);
-  for (const [file, text] of [['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['models.js', 'Building aircraft'], ['game.js', 'Opening the airfield']]) {
+  for (const [file, text] of [['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['models.js', 'Building aircraft'], ['people.js', 'Meeting the islanders'], ['crowd.js', 'Meeting the islanders'], ['game.js', 'Opening the airfield']]) {
     await note(text);
     await new Promise((ok, no) => { const s = document.createElement('script'); s.src = file; s.onload = ok; s.onerror = no; document.body.append(s); });
   }

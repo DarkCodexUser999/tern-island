@@ -5,15 +5,15 @@ const Look = (() => {
   // ---------- tileable textures, generated once at start ----------
   let sd = 91; const rnd = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646;
   const layers = {};
-  function layer(p, k = 0) {
-    const id = p + '_' + k; if (layers[id]) return layers[id];
-    const g = Float32Array.from({ length: p * p }, rnd), o = new Float32Array(N * N), s = p / N;
-    for (let y = 0; y < N; y++) { const fy = y * s, j = fy | 0; let v = fy - j; v = v * v * (3 - 2 * v); const r0 = j * p, r1 = ((j + 1) % p) * p;
+  function layer(p, k = 0, q = p) {
+    const id = p + '_' + k + '_' + q; if (layers[id]) return layers[id];
+    const g = Float32Array.from({ length: p * q }, rnd), o = new Float32Array(N * N), s = p / N;
+    for (let y = 0; y < N; y++) { const fy = y * q / N, j = fy | 0; let v = fy - j; v = v * v * (3 - 2 * v); const r0 = j * p, r1 = ((j + 1) % q) * p;
       for (let x = 0; x < N; x++) { const fx = x * s, i = fx | 0; let u = fx - i; u = u * u * (3 - 2 * u); const i1 = (i + 1) % p; const a = g[r0 + i], b = g[r0 + i1], c = g[r1 + i], d = g[r1 + i1]; o[y * N + x] = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; } }
     return layers[id] = o;
   }
   function blend(list) {
-    const o = new Float32Array(N * N); for (const [p, w, k] of list) { const l = layer(p, k); for (let i = 0; i < o.length; i++) o[i] += l[i] * w; }
+    const o = new Float32Array(N * N); for (const [p, w, k, q] of list) { const l = layer(p, k, q); for (let i = 0; i < o.length; i++) o[i] += l[i] * w; }
     let a = 1e9, b = -1e9; for (const v of o) { if (v < a) a = v; if (v > b) b = v; } for (let i = 0; i < o.length; i++) o[i] = (o[i] - a) / (b - a); return o;
   }
   const texture = (data, aniso = 8) => { const t = new T.DataTexture(data, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t; };
@@ -43,22 +43,40 @@ const Look = (() => {
   { const h = new Float32Array(N * N), id = new Float32Array(N * N), shade = Array.from({ length: 64 }, rnd);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = x / N * 8, r = y / N * 8, u = c % 1, v = r % 1; h[y * N + x] = Math.sin(u * Math.PI) ** .7 * .65 + v * .35; id[y * N + x] = shade[(r | 0) * 8 + (c | 0)]; }
     tex.tile = surface(h, (v, i) => { const s = .5 + v * .55 + id[i] * .28 + (soft[i] - .5) * .3; return [s, s * .97, s * .93]; }, 7); }
+  const strands = blend([[256, 1, 20, 7], [150, .9, 21, 5], [70, .7, 22, 4], [24, .5, 23, 3]]); tex.strands = surface(strands, grey(.55, 1.4), 2.4);
+  { const h = new Float32Array(N * N), id = Array.from({ length: 8 }, rnd), off = id.map(v => v * N | 0); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = x / N * 8, i = c | 0, e = Math.min(c - i, 1 - c + i); h[y * N + x] = e < .035 ? 0 : .35 + .65 * strands[(y + off[i]) % N * N + x]; }
+    tex.wood = surface(h, (v, i, x) => { const s = v ? .74 + v * .4 + (id[x / N * 8 | 0] - .5) * .2 : .34; return [s, s * .985, s * .95]; }, 1.6); }
+  { const a = blend([[200, 1, 31], [120, .8, 32]]), b = blend([[140, 1, 33], [90, .6, 34]]); tex.terrazzo = surface(a, (v, i) => b[i] > .74 ? [1.12, .97, .8] : v > .7 ? [.6, .61, .63] : v < .27 ? [1.2, 1.2, 1.19] : [1, 1, 1], .3); }
+  { const a = blend([[6, 1, 41, 9], [12, .8, 42, 18], [24, .5, 43, 30], [48, .25, 44]]), h = a.map(v => 1 - Math.abs(v * 2 - 1)); tex.crease = surface(h.map(v => v * v * .75 + .25 * v), grey(.8, 1.12), 7); }
   tex.cloth = surface(blend([[256, 1], [64, .3], [16, .7]]), grey(.82, 1.16), 1.2);
   const wave = surface(blend([[8, 1, 5], [16, .7, 5], [32, .5, 5], [64, .3, 5], [128, .16, 5]]), grey(1, 1), 9).nor;
 
   // ---------- materials ----------
   // Textures are laid on by position, so any shape gets correctly sized grain with no unwrapping.
-  const uni = { night: { value: 0 }, time: { value: 0 }, head: { value: new T.Vector3() }, aim: { value: new T.Vector3(0, 0, 1) }, beam: { value: 0 } };
+  const uni = { bones: { value: null }, night: { value: 0 }, time: { value: 0 }, head: { value: new T.Vector3() }, aim: { value: new T.Vector3(0, 0, 1) }, beam: { value: 0 } };
   // apron floodlights, street lamps and the headlights of the car in use, worked out per pixel after dark
   const LAMPS = `uniform vec3 uHead,uAim;uniform float uBeam;varying vec3 vG,vNG;
     float one(vec3 l,vec3 p,vec3 n,float k){vec3 d=l-p;float r2=dot(d,d)+.3;return k/r2*(max(dot(n,d)/sqrt(r2),0.)*.9+.1);}
     vec3 lamps(vec3 p,vec3 n){float a=0.;float m[7];m[0]=-370.;m[1]=-215.;m[2]=-95.;m[3]=0.;m[4]=110.;m[5]=215.;m[6]=325.;
       if(abs(p.z-150.)<190.)for(int i=0;i<7;i++)a+=one(vec3(m[i],18.6,187.),p,n,900.);
-      if(abs(p.x)<75.&&p.z>200.5&&p.z<243.5&&p.y<16.)a+=.55;
       float b=0.;if(p.z>300.&&p.z<700.&&abs(p.x)<350.){float x1=-295.4+120.*clamp(floor((p.x+295.4)/120.+.5),0.,5.),z1=390.+100.*clamp(floor((p.z-390.)/100.+.5),0.,2.);b+=one(vec3(x1,6.1,z1),p,n,85.);
         float x2=-240.+120.*clamp(floor((p.x+240.)/120.+.5),0.,4.),k=clamp(floor((p.z-340.)/100.+.5),0.,3.);b+=one(vec3(x2,6.1,340.+100.*k+(k<.5?-4.6:4.6)),p,n,85.);}
       vec3 d=p-uHead;float r=length(d)+.01,c=dot(d/r,uAim);float h=uBeam*smoothstep(.80,.97,c)*min(520./(r*r+30.),3.)*(max(dot(n,-d/r),0.)*.8+.2);
-      return a*vec3(1.,.93,.80)+b*vec3(1.,.72,.42)+h*vec3(1.,.95,.86);}`;
+      return a*vec3(1.,.93,.80)+b*vec3(1.,.72,.42)+h*vec3(1.,.95,.86);}
+    vec3 hall(vec3 p,vec3 n){if(abs(p.x)>74.6||abs(p.z-222.)>21.6||p.y>16.)return vec3(0.);
+      float row=min(abs(p.z-212.),min(abs(p.z-222.),abs(p.z-232.)))/5.;return vec3(1.,.955,.885)*(.235+.13*n.y+.05*(1.-row)*max(n.y,0.))*(1.+uNight*.75);}`;
+  const BONES = `attribute vec4 aBone,aWeight,aWho;attribute vec3 aTint,aMorph,mA,mB,mC;attribute float aFat;uniform sampler2D uBones;
+    mat4 boneAt(float i){int x=int(i+.5)*3,y=int(aWho.x+.5);vec4 a=texelFetch(uBones,ivec2(x,y),0),b=texelFetch(uBones,ivec2(x+1,y),0),c=texelFetch(uBones,ivec2(x+2,y),0);return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);}
+    mat4 bend(){if(aWeight.x<=0.)return mat4(1.);mat4 m=boneAt(aBone.x)*aWeight.x;if(aWeight.y>0.)m+=boneAt(aBone.y)*aWeight.y;if(aWeight.z>0.)m+=boneAt(aBone.z)*aWeight.z;if(aWeight.w>0.)m+=boneAt(aBone.w)*aWeight.w;return m;}`;
+  const BENT = 'vec3 transformed=position;if(aWeight.x>0.)transformed=(bent*vec4(position+mA*aMorph.x+mB*aMorph.y+mC*aMorph.z+normal*aFat*aWho.y,1.)).xyz;';
+  // trees, lamps and other repeated objects share this pass but have no bones, so they skip all of it
+  function bendy(s, plain) {
+    const only = (a, b) => `#ifdef USE_INSTANCING\n${b}\n#else\n${a}\n#endif\n`;
+    s.uniforms.uBones = uni.bones; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + only(BONES, ''));
+    if (!plain) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', only('mat4 bent=bend();vec3 objectNormal=normalize(mat3(bent)*normal);', '#include <beginnormal_vertex>'));
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', only((plain ? 'mat4 bent=bend();' : '') + BENT, '#include <begin_vertex>'));
+  }
+  const bentShadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); bentShadow.onBeforeCompile = s => bendy(s, true);
   function surf(o) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: o.rough ?? .8, metalness: o.metal ?? 0, side: o.side ?? T.FrontSide, transparent: !!o.alpha, envMapIntensity: o.env ?? 1, ...(o.more || {}) });
     if (o.coat) { const p = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: o.rough, metalness: o.metal, clearcoat: 1, clearcoatRoughness: .04 }); return wire(p, o); }
@@ -67,15 +85,16 @@ const Look = (() => {
   function wire(m, o) {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { sMap: { value: o.tex.map }, sNor: { value: o.tex.nor }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, ...(o.uniforms || {}) });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float seed;attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;')
+      if (o.skin) { bendy(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor*=aTint;vWho=aWho;'); }
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;`)
         .replace('#include <fog_vertex>', `#include <fog_vertex>
           vec4 lp=vec4(transformed,1.);vec3 ln=objectNormal;
           #ifdef USE_INSTANCING
           lp=instanceMatrix*lp;ln=mat3(instanceMatrix)*ln;
           #endif
-          vP=lp.xyz;vN3=normalize(ln);vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=seed;`);
+          vP=${o.skin ? 'position' : o.local ? 'transformed' : 'lp.xyz'};vN3=normalize(${o.skin ? 'normal' : o.local ? 'objectNormal' : 'ln'});vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=${o.skin ? 'aWho.x' : 'seed'};`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D sMap,sNor;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;
+        uniform sampler2D sMap,sNor;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;${o.skin ? 'varying vec4 vWho;' : ''}
         float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}${LAMPS}${o.head || ''}`)
         .replace('#include <map_fragment>', `
           vec3 an=abs(vN3),t1,t2;vec2 suv;float rAdd=0.,mAdd=0.,bumpK=1.;vec3 glowAdd=vec3(0.);
@@ -91,7 +110,7 @@ const Look = (() => {
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(roughness+(.5-sm.a)*${(o.rv ?? .15).toFixed(3)}+rAdd,.03,1.);`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=clamp(metalness+mAdd,0.,1.);')
         .replace('#include <normal_fragment_maps>', `normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=glowAdd;if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;');
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG));if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;');
     };
     m.customProgramCacheKey = () => o.id; return m;
   }
@@ -130,9 +149,37 @@ const Look = (() => {
     lens: surf({ id: 'lens', tex: tex.plaster, scale: 3, rough: .1, bump: .1, tint: 0, macro: 0, extra: 'glowAdd=vColor.rgb*(.12+uNight*3.2);' }),
     cloth: surf({ id: 'cloth', tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
     skin: surf({ id: 'skin', tex: tex.cloth, scale: 4, rough: .52, bump: .1, tint: .15, macro: .1 }),
+    // the "local" ones are for shapes drawn many times over: people, luggage, wheels, seats
+    fabric: surf({ id: 'fabric', local: true, tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
+    flesh: surf({ id: 'flesh', local: true, tex: tex.cloth, scale: 5, rough: .5, bump: .07, tint: .12, macro: .08, extra: 'glowAdd=vColor.rgb*vec3(.030,.010,.006)*(1.-uNight*.6);' }),
+    hair: surf({ id: 'hair', local: true, tex: tex.strands, scale: 1, rough: .5, rv: .3, bump: .75, tint: 1, macro: 0, uv: 'suv=vec2(vW.x*1.5,vW.y*.35);' }),
+    eye: surf({ id: 'eye', local: true, tex: tex.plaster, scale: 3, rough: .1, bump: 0, tint: 0, macro: 0, rv: 0 }),
+    gear: surf({ id: 'gear', local: true, tex: tex.cloth, scale: 4, rough: .6, bump: .16, tint: .4, macro: .1 }),
+    viz: surf({ id: 'viz', local: true, tex: tex.cloth, scale: 5, rough: .8, bump: .4, tint: .5, macro: .1, extra: 'glowAdd=vColor.rgb*(.10+uNight*.12);' }),
+    glow: surf({ id: 'glow', local: true, tex: tex.plaster, scale: 3, rough: .3, bump: 0, tint: 0, macro: 0, extra: 'glowAdd=vColor.rgb*(.9+uNight*2.2);' }),
+    luggage: surf({ id: 'luggage', local: true, tex: tex.plaster, scale: 2, rough: .42, metal: .08, bump: .1, tint: .3, macro: .15 }),
+    rubber: surf({ id: 'rubber', local: true, tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
+    alloy: surf({ id: 'alloy', local: true, tex: tex.plaster, scale: 1, rough: .22, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
+    wood: surf({ id: 'wood', tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
+    // conveyor rubber: ribs travel along the strip, whose second texture coordinate is in metres
+    belt: surf({ id: 'belt', tex: tex.cloth, scale: 3, rough: .7, bump: .3, tint: .5, extra: 'float rb=abs(fract((vW.y-uTime*.8)*2.5)-.5);float rw=fwidth(vW.y*2.5);diffuseColor.rgb*=1.+1.6*smoothstep(.47-rw,.49,rb)*(1.-smoothstep(.2,.7,rw));' }),
+    strip: new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(2.1, 2.1, 2.1) }),
     rock: surf({ id: 'rock', tex: tex.rock, scale: .35, rough: .95, bump: 1.1, macro: .4 }),
     glass: new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: .3, roughness: .03, metalness: .1, envMapIntensity: 1.6, depthWrite: false, side: T.DoubleSide }),
     lamp: new T.MeshBasicMaterial({ vertexColors: true })
+  };
+  // the same finishes for people, whose shapes are bent by their bones
+  const crease = { cMap: { value: tex.crease.map }, cNor: { value: tex.crease.nor } };
+  mats.body = {
+    fabric: surf({ id: 'bfabric', skin: true, tex: tex.cloth, scale: 5, rough: .9, bump: .75, tint: .7, macro: .12, uniforms: crease, head: 'uniform sampler2D cMap,cNor;', extra: `
+      vec2 cu=(an.x>an.z?vP.zy:vP.xy)*vec2(1.5,1.1)+vSeed*.37;vec4 cr=texture2D(cMap,cu);float lea=step(.5,vWho.z);diffuseColor.rgb*=.93+.12*cr.a;nm=nm*(1.-lea*.7)*.55+(texture2D(cNor,cu).xyz*2.-1.)*vec3(1.,1.,0.)*(.17+lea*.2);
+      rAdd-=lea*.42;float rim=pow(1.-clamp(abs(dot(normalize(vNG),normalize(cameraPosition-vG))),0.,1.),3.);glowAdd=diffuseColor.rgb*rim*.10*(1.-lea)*(1.-uNight*.8);` }),
+    flesh: surf({ id: 'bflesh', skin: true, tex: tex.cloth, scale: 7, rough: .56, bump: .10, tint: .1, macro: .05, extra: 'float rm=pow(1.-clamp(abs(dot(normalize(vNG),normalize(cameraPosition-vG))),0.,1.),2.5);glowAdd=vColor.rgb*vec3(.045,.014,.008)*(.6+rm)*(1.-uNight*.75);' }),
+    hair: surf({ id: 'bhair', skin: true, tex: tex.strands, scale: 1, rough: .66, rv: .3, bump: .7, tint: 1, macro: 0, side: T.DoubleSide, uv: 'suv=vec2(vW.x*6.,vW.y*.5);', extra: 'if(vW.y>.0&&sm.a<smoothstep(.70,1.02,vW.y)*.95)discard;diffuseColor.rgb*=.66+.5*sm.a;' }),
+    eye: surf({ id: 'beye', skin: true, tex: tex.plaster, scale: 3, rough: .08, bump: 0, tint: 0, macro: 0, rv: 0 }),
+    gear: surf({ id: 'bgear', skin: true, tex: tex.cloth, scale: 5, rough: .55, bump: .2, tint: .4, macro: .1 }),
+    viz: surf({ id: 'bviz', skin: true, tex: tex.cloth, scale: 5, rough: .8, bump: .4, tint: .5, macro: .1, extra: 'glowAdd=vColor.rgb*(.10+uNight*.12);' }),
+    glow: surf({ id: 'bglow', skin: true, tex: tex.plaster, scale: 3, rough: .3, bump: 0, tint: 0, macro: 0, extra: 'glowAdd=vColor.rgb*(.9+uNight*2.2);' })
   };
   Object.assign(mats.ground, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); Object.assign(mats.slab, { polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6 }); Object.assign(mats.paint, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24, depthWrite: false });
   mats.land = surf({ id: 'land', tex: tex.grass, scale: .33, rough: .96, bump: .9, macro: 0, uniforms: { rMap: { value: tex.rock.map }, rNor: { value: tex.rock.nor }, dMap: { value: tex.sand.map }, dNor: { value: tex.sand.nor } }, head: 'uniform sampler2D rMap,rNor,dMap,dNor;', tint: 0, extra: `
@@ -164,6 +211,14 @@ const Look = (() => {
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` });
+  mats.hall = surf({ id: 'hall', tex: tex.terrazzo, scale: .55, rough: .3, rv: .05, bump: .015, macro: .1, env: .3, uniforms: { skyL: U.low, skyG: U.gain }, head: 'uniform vec3 skyL;uniform float skyG;', extra: `
+    if(an.y>.5){vec2 q=vP.xz/1.25,e=abs(fract(q)-.5);float w=fwidth(q.x)+fwidth(q.y);float j=smoothstep(.488-w*.6,.497,max(e.x,e.y))*(1.-smoothstep(.05,.4,w));diffuseColor.rgb*=(1.-.28*j)*(.965+.07*hh(floor(q)));
+      vec3 V=normalize(vG-cameraPosition),Q=vec3(V.x,max(-V.y,.004),V.z);Q.xz+=(texture2D(sMap,vP.xz*.09).a-.5)*.02;float F=.05+.62*pow(1.-clamp(Q.y,0.,1.),4.);
+      float tz=((Q.z>0.?242.8:201.2)-vG.z)/Q.z,tx=((Q.x>0.?73.6:-73.6)-vG.x)/Q.x,ty=(7.9-vG.y)/Q.y,tw=min(tx,tz);vec3 day=skyL*skyG,rc=vec3(.20,.165,.125)*(1.+uNight*.5);
+      if(ty<tw){vec2 h=vG.xz+Q.xz*ty;float bl=.12+.02*ty,sx=abs(fract((h.x+67.)/9.+.5)-.5)*9.,zz=min(abs(h.y-212.),min(abs(h.y-222.),abs(h.y-232.)));rc+=vec3(1.,.95,.86)*2.*(1.-smoothstep(1.5-bl,1.5+bl,sx))*(1.-smoothstep(.12,.16+bl*1.6,zz));}
+      else if(tz<tx){float x=vG.x+Q.x*tw,mu=smoothstep(.46,.485,abs(fract(x/5.+.3)-.5));vec3 out1=mix(vec3(.10,.12,.07)*(day+.1),day*.8,smoothstep(.0,.14,Q.y));rc=mix(out1,vec3(.22),mu);}
+      else rc=vec3(.34,.35,.34);
+      glowAdd=rc*F*(1.-.5*j);}` });
   const sky = new T.Mesh(new T.SphereGeometry(7000, 40, 24), skyMat(false)); sky.renderOrder = -2; sky.frustumCulled = false;
   const envScene = new T.Scene(); envScene.add(new T.Mesh(new T.SphereGeometry(50, 32, 20), skyMat(true)));
   let pm, envRT, envHour = -9;
@@ -250,10 +305,10 @@ const Look = (() => {
     const w = innerWidth, h = innerHeight, comp = new T.EffectComposer(R, new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }));
     comp.addPass(new T.RenderPass(scene, cam));
     const ao = new T.GTAOPass(scene, cam, w, h); ao.blendIntensity = .9; ao.updateGtaoMaterial({ radius: .9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 8, distanceFallOff: 1 });
-    const draw = ao.render.bind(ao); ao.render = (...a) => { const on = hide.filter(o => o.visible); on.forEach(o => o.visible = false); draw(...a); on.forEach(o => o.visible = true); }; comp.addPass(ao);
+    const draw = ao.render.bind(ao); ao.render = (...a) => { const on = hide.filter(o => o.visible); on.forEach(o => o.visible = false); draw(...a); on.forEach(o => o.visible = true); }; comp.addPass(ao); ao.normalMaterial.onBeforeCompile = s => bendy(s);
     const bloom = new T.UnrealBloomPass(new T.Vector2(w, h), .16, .55, 1.1); comp.addPass(bloom); comp.addPass(new T.OutputPass());
     comp.addPass(new T.ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,u).rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}' }));
     return { comp, ao, bloom, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
   }
-  return { mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
+  return { bentShadow, mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
 })();

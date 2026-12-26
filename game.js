@@ -43,14 +43,7 @@
   const aim = new T.Vector3(), V = new T.Vector3(); let quality = 2;
 
   // ---------- people ----------
-  const person = (...a) => { const g = Models.person(...a); scene.add(g); return g; };
-  function animate(g, speed, dt, pose) {
-    g.stride += speed * dt * 2.3; const a = Math.min(.95, speed * .17), s = Math.sin(g.stride);
-    g.legs.forEach((l, i) => { l.low.rotation.x = Math.max(0, Math.sin(g.stride + (i ? Math.PI : 0) + 1.2)) * a * 1.35 + .04; }); g.arms.forEach(l => { l.low.rotation.x = -.18 - a * .75; });
-    if (pose === 'fall') { g.legs[0].rotation.x = .3; g.legs[1].rotation.x = -.2; g.arms[0].rotation.set(0, 0, 2.5); g.arms[1].rotation.set(0, 0, -2.5); return; }
-    if (pose === 'swim') { g.legs[0].rotation.x = s * .5; g.legs[1].rotation.x = -s * .5; g.arms[0].rotation.set(-1.5 + s, 0, .3); g.arms[1].rotation.set(-1.5 - s, 0, -.3); return; }
-    g.legs[0].rotation.x = s * a; g.legs[1].rotation.x = -s * a; g.arms[0].rotation.set(-s * a * .9, 0, .08); g.arms[1].rotation.set(s * a * .9, 0, -.08);
-  }
+  Crowd.make(scene);
 
   // ---------- vehicle objects ----------
   const vehicles = [], blur = new T.MeshStandardMaterial({ color: '#22262a', transparent: true, opacity: .2, side: T.DoubleSide, depthWrite: false, roughness: .4 });
@@ -91,7 +84,7 @@
     const blocks = (p, r, other) => { const ox = p.x - v.pos.x, oz = p.z - v.pos.z, f = ox * fx + oz * fz, s = Math.abs(ox * fz - oz * fx); if (f > 0 && f < 9 + v.v * .7 + r && s < 1.5 + r && Math.abs(p.y - v.pos.y) < 4 && !(other && other.ai && q.bold > 0)) clear = false; };
     if (me.mode === 'foot') blocks(me.pos, .5);
     for (const o of vehicles) if (o !== v && Math.abs(o.pos.x - v.pos.x) < 40 && Math.abs(o.pos.z - v.pos.z) < 40) { const aside = o !== me.car && !o.ai && o.v < .5; if (!aside) blocks(o.pos, o.r * .6, o); }
-    for (const p of folk) if (p.g.visible && Math.abs(p.pos.x - v.pos.x) < 16) blocks(p.pos, .2);
+    for (const p of folk) if (p.b.on && Math.abs(p.pos.x - v.pos.x) < 16) blocks(p.pos, .2);
     q.bold -= dt; q.wait = clear ? 0 : q.wait + dt; if (q.wait > 3) { q.bold = 2.5; q.wait = 0; }
     const corner = Math.min(1, (len - q.s) / 22 + .42), goal = clear ? (Math.hypot(v.pos.x, v.pos.z) > 760 ? 19 : 11.5) * corner : 0;
     v.v += clamp(goal - v.v, -16 * dt, 5 * dt); if (v.v < .05) v.v = 0;
@@ -113,24 +106,25 @@
   }
 
   // ---------- townsfolk ----------
-  const folk = [], skins = ['#f0c9a4', '#c98d62', '#8a5a3c', '#e3b088', '#5f3d2b'], hairs = ['#2f2320', '#7a4a2a', '#d9b45f', '#8d8d92', '#b4452f'], tops = ['#7c3227', '#29434c', '#b7a77f', '#c9c7bf', '#46597a', '#5b6147', '#2a2c30', '#8b7a8c'];
-  const any = a => a[Math.floor(Math.random() * a.length)];
-  function local(x, z, path) { const p = { g: person(any(tops), any(skins), any(hairs), { long: Math.random() < .5, shoes: any(['#26211d', '#d0cdc6', '#4a3426']), legs: any(['#35506b', '#5b4a42', '#29363d', '#a08a6a']) }), pos: new T.Vector3(x, W.floor(x, z, 2), z), path, i: 0, yaw: 0, speed: rand(1.1, 1.8), wait: 0, dodge: 0 }; folk.push(p); return p; }
+  const folk = [], any = a => a[Math.floor(Math.random() * a.length)];
+  function local(x, z, path) { const b = Crowd.add({}, x, W.floor(x, z, 2), z, rand(-3, 3)), p = { b, pos: b.pos, path, i: 0, pace: rand(1.15, 1.6), wait: 0 }; folk.push(p); return p; }
   for (let i = 0; i < 24; i++) {
     const bx = i % 5, bz = i % 3, x0 = W.xs[bx] + 9.2, x1 = W.xs[bx + 1] - 9.2, z0 = W.zs[bz] + 9.2, z1 = W.zs[bz + 1] - 9.2, loop = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
     if (i % 2) loop.reverse(); const k = i % 4, t = Math.random(), a = loop[k], b = loop[(k + 1) % 4]; local(lerp(a[0], b[0], t), lerp(a[1], b[1], t), loop).i = (k + 1) % 4;
   }
   for (let i = 0; i < 12; i++) { const spots = [...Array(5)].map(() => [rand(-66, 66), rand(221, 227)]); if (i % 3 === 0) spots.push([-40 + 40 * (i / 3 % 3), 236], [-40 + 40 * (i / 3 % 3), 249], [-40 + 40 * (i / 3 % 3), 236]); local(spots[0][0], spots[0][1], spots); }
   function stroll(p, dt) {
-    const near = Math.hypot(p.pos.x - cam.position.x, p.pos.z - cam.position.z) < 130; p.g.visible = near;
-    const t = p.path[p.i], dx = t[0] - p.pos.x, dz = t[1] - p.pos.z, d = Math.hypot(dx, dz); let sp = p.speed;
-    if (p.wait > 0) { p.wait -= dt; sp = 0; } else if (d < .5) { p.i = (p.i + 1) % p.path.length; if (Math.random() < .3) p.wait = rand(1, 5); }
-    let mx = d ? dx / d : 0, mz = d ? dz / d : 0;
+    const b = p.b, near = Math.hypot(p.pos.x - cam.position.x, p.pos.z - cam.position.z) < 150; b.on = near;
+    const t = p.path[p.i], dx = t[0] - p.pos.x, dz = t[1] - p.pos.z, d = Math.hypot(dx, dz); let sp = p.pace, face = Math.atan2(dx, dz), quick = 3.2;
+    if (p.wait > 0) { p.wait -= dt; sp = 0; if (p.wait <= 0) b.pose = 'stand'; } else if (d < .9) { p.i = (p.i + 1) % p.path.length; if (Math.random() < .3) { p.wait = rand(3, 9); b.pose = any(['stand', 'stand', 'phone', 'call']); } }
     // step briskly out of the way of anything rolling towards them
-    if (near) for (const v of vehicles) { const ox = p.pos.x - v.pos.x, oz = p.pos.z - v.pos.z, r = v.r + 2.2 + Math.abs(v.v) * .35; if (Math.abs(v.v) > 1.5 && ox * ox + oz * oz < r * r) { const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), side = ox * fz - oz * fx >= 0 ? 1 : -1; mx = fz * side; mz = -fx * side; sp = 7; p.wait = 0; } }
-    if (near && me.mode === 'foot' && p.pos.distanceTo(me.pos) < 1) { const a = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); p.pos.x += Math.sin(a) * dt * 2; p.pos.z += Math.cos(a) * dt * 2; }
-    if (sp) { p.pos.x += mx * sp * dt; p.pos.z += mz * sp * dt; p.yaw += wrap(Math.atan2(mx, mz) - p.yaw) * ease(8, dt); W.pushOut(p.pos, .3, p.pos.y, p.pos.y + 1.7); }
-    if (!near) return; p.pos.y = W.floor(p.pos.x, p.pos.z, p.pos.y); p.g.position.copy(p.pos); p.g.rotation.y = p.yaw; animate(p.g, sp, dt);
+    if (near) for (const v of vehicles) { const ox = p.pos.x - v.pos.x, oz = p.pos.z - v.pos.z, r = v.r + 2.2 + Math.abs(v.v) * .35; if (Math.abs(v.v) > 1.5 && ox * ox + oz * oz < r * r) { const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), side = ox * fz - oz * fx >= 0 ? 1 : -1; face = Math.atan2(fz * side, -fx * side); sp = 5.6; quick = 9; p.wait = 0; b.pose = 'stand'; } }
+    const by = near && me.mode === 'foot' ? p.pos.distanceTo(me.pos) : 99; b.eye = by < 3.2 ? hero.gaze : null;
+    if (by < .75) { const a = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); p.pos.x += Math.sin(a) * dt * 1.6; p.pos.z += Math.cos(a) * dt * 1.6; }
+    const turn = clamp(wrap(face - b.yaw) * 6, -quick, quick) * (sp ? 1 : 0); b.yaw += turn * dt; if (sp) sp *= 1 - .6 * smooth(.7, 2, Math.abs(wrap(face - b.yaw)));
+    b.speed += clamp(sp - b.speed, -4.5 * dt, (sp > 2 ? 7 : 2.6) * dt); b.bank = lerp(b.bank, clamp(-b.speed * turn * .06, -.12, .12), ease(6, dt));
+    if (b.speed > .01) { p.pos.x += Math.sin(b.yaw) * b.speed * dt; p.pos.z += Math.cos(b.yaw) * b.speed * dt; W.pushOut(p.pos, .3, p.pos.y, p.pos.y + 1.7); }
+    if (near) p.pos.y += (W.floor(p.pos.x, p.pos.z, p.pos.y) - p.pos.y) * ease(14, dt);
   }
 
   // a scheduled flight circling offshore
@@ -143,8 +137,9 @@
   function puffs(dt) { parts.forEach((q, i) => { q.life -= dt; q.v.y -= 3 * dt; q.p.addScaledVector(q.v, dt); po.position.copy(q.p); po.scale.setScalar(q.life > 0 ? q.s * Math.sin(Math.PI * clamp(q.life / q.max, 0, 1)) : 0); po.updateMatrix(); dust.setMatrixAt(i, po.matrix); }); dust.instanceMatrix.needsUpdate = true; }
 
   // ---------- player ----------
-  const me = { mode: 'foot', pos: new T.Vector3(0, .1, 235), vy: 0, yaw: Math.PI, speed: 0, car: null, ground: true, chute: false, swim: false };
-  const hero = person('#5a3d28', '#b97a52', '#1d1512', { pilot: true, legs: '#2e3a48', belt: '#2a1c12' });
+  const me = { mode: 'foot', pos: new T.Vector3(0, .1, 235), vy: 0, yaw: Math.PI, speed: 0, spin: 0, car: null, ground: true, chute: false, swim: false, amble: false, wind: 0, land: 0, aloft: 0, hits: 0 };
+  const hero = Crowd.add({ fem: false, cut: 'short', hair: '#14100e', skin: '#b57d57', face: [0, .15, .2], beard: true, glasses: false, wear: 'bomber', top: '#4a2f1f', shirt: '#2b2d31', legs: '#26313f', shorts: false, shoes: '#3a2a20', sole: 'shoe', wool: '#8a6a26', pack: '#3c3a30', h: 1, w: .25 }, 0, .1, 235, Math.PI);
+  hero.ground = (x, z) => W.floor(x, z, me.pos.y);
   const canopy = new T.Group(); { const m = new Mesher(); for (let i = 0; i < 9; i++) { const a = (i - 4) * .22; m.box(Math.sin(a) * 6.4, 1 + Math.cos(a) * 6.4, 0, 1.46, .16, 2.4, i % 2 ? '#d2cec2' : '#a33a24', 0, 0, -a); } for (const s of [-1, 1]) for (const k of [2, 4.6]) { const L = Math.hypot(k, 5.4); m.box(s * k / 2, 4.6 - L / 2, 0, .03, L, .03, DARK, 0, 0, -s * Math.atan2(k, 5.4)); } canopy.add(m.mesh(mats.solid)); } canopy.visible = false; scene.add(canopy);
 
   const keys = {}, stick = { x: 0, y: 0, up: false, down: false, jump: false };
@@ -162,14 +157,14 @@
     if (me.mode === 'foot') {
       if (me.chute) return; const v = nearest(); if (!v) return;
       if (v.ai) { traffic.splice(traffic.indexOf(v), 1); delete v.ai; const x = v.pos.x + Math.cos(v.yaw) * 2.6, z = v.pos.z - Math.sin(v.yaw) * 2.6; const p = local(x, z, [[x, z], [x + 8, z + 8], [x - 6, z + 5]]); p.wait = 3; say('The driver hands you the keys. Every car on Tern Island is shared.', 4); }
-      me.mode = 'ride'; me.car = v; hero.visible = false; camPitch = .2; lookIdle = 9; camYaw = v.yaw;
+      me.mode = 'ride'; me.car = v; hero.on = false; camPitch = .2; lookIdle = 9; camYaw = v.yaw;
       if (v.plane) say(touch ? 'Hold Faster to build speed, then pull the stick down to climb.' : `Hold W for power. Past ${Math.round(v.spec.lift * 3.6)} km/h, hold the down arrow to climb.`, 8);
     } else leave();
     labels();
   }
   function leave(thrown) {
     const v = me.car, high = v.pos.y - W.floor(v.pos.x, v.pos.z, v.pos.y) > 6; if (!thrown && !high && Math.abs(v.v) > 7) return say('Slow down before you get out.', 2);
-    const side = v.r + 1.1; me.pos.set(v.pos.x + Math.cos(v.yaw) * side, v.pos.y + .1, v.pos.z - Math.sin(v.yaw) * side); me.vy = high ? -2 : 0; me.yaw = v.yaw; me.mode = 'foot'; me.car = null; me.chute = high; hero.visible = true;
+    const side = v.r + 1.1; me.pos.set(v.pos.x + Math.cos(v.yaw) * side, v.pos.y + .1, v.pos.z - Math.sin(v.yaw) * side); me.vy = high ? -2 : 0; me.yaw = v.yaw; me.mode = 'foot'; me.car = null; me.chute = high; me.speed = me.spin = me.wind = me.land = 0; hero.on = true;
     v.steer = 0; if (high) { v.lost = 6; say('Parachute open. Steer with the movement keys.', 5); } else { v.throttle = 0; v.v = 0; W.pushOut(me.pos, .4, me.pos.y, me.pos.y + 1.7); me.pos.y = Math.max(me.pos.y, W.floor(me.pos.x, me.pos.z, me.pos.y + 1)); }
     labels();
   }
@@ -181,22 +176,39 @@
     me.chute = false; me.vy = 0; say(text, 5, true);
   }
 
+  // On foot. Speeds, starts and stops are those of a fit person, and momentum has to be dealt with before turning round.
+  const WALK = 1.55, JOG = 3.6, SPRINT = 7.2, LEAP = 5.6, FALL = 15;
   function walk(dt) {
-    const f = clamp(K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - stick.y, -1, 1), s = clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + stick.x, -1, 1), run = K('ShiftLeft', 'ShiftRight') || stick.up;
-    const mag = Math.min(1, Math.hypot(f, s)), max = me.chute ? 9 : me.swim ? 3.2 : run ? 8.2 : 4; me.speed += (mag * max - me.speed) * ease(9, dt);
-    if (mag > .05) { const a = camYaw + Math.atan2(-s, f); me.yaw += wrap(a - me.yaw) * ease(me.chute ? 2 : 11, dt); }
+    const f = clamp(K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') - stick.y, -1, 1), s = clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + stick.x, -1, 1), mag = Math.min(1, Math.hypot(f, s)), push = mag > .08, sprint = K('ShiftLeft', 'ShiftRight') || stick.up, was = me.speed;
+    const off = push ? wrap(camYaw + Math.atan2(-s, f) - me.yaw) : 0, sharp = Math.abs(off);
+    let goal = !push ? 0 : me.chute ? 9 : me.swim ? sprint ? 2.1 : 1.3 : sprint ? SPRINT : me.amble || (touch && mag < .6) ? WALK : JOG;
+    if (me.ground && push) goal *= 1 - .88 * smooth(1.1, 2.5, sharp); if (me.wind > 0 && was < 2.5) goal = Math.min(goal, was); if (me.land > .5) goal *= .35;
+    const top = me.chute ? 1.6 : me.swim ? 2.6 : me.ground ? lerp(10, 3.6, smooth(1.5, 7, was)) : 1.4;
+    me.spin += (clamp(off * (me.chute ? 2 : lerp(12, 6, smooth(1.5, 7, was))), -top, top) - me.spin) * ease(me.ground ? 16 : 8, dt); me.yaw = wrap(me.yaw + me.spin * dt);
+    const gain = me.chute || me.swim ? 4 : !me.ground ? 1.5 : goal > was ? lerp(8.5, 3.6, smooth(1, 7, was)) : push ? 9 : lerp(6.5, 11, smooth(1, 6, was)); me.speed += clamp(goal - was, -gain * dt, gain * dt);
     me.pos.x += Math.sin(me.yaw) * me.speed * dt; me.pos.z += Math.cos(me.yaw) * me.speed * dt;
-    if ((K('Space') || stick.jump) && me.ground) { me.vy = 6.2; me.ground = false; }
-    if (me.chute) me.vy += (-5.2 - me.vy) * ease(2.2, dt); else me.vy -= 17 * dt;
+    // a jump loads the legs first, then goes
+    if (me.wind > 0) { me.wind -= dt; if (me.wind <= 0) { me.wind = 0; me.vy = LEAP; me.ground = false; me.aloft = .2; hero.lead = hero.leg[1].z > hero.leg[0].z; hero.blend = .16; } } else if ((K('Space') || stick.jump) && me.ground && me.land < .3) me.wind = me.speed > 2.5 ? .06 : .15;
+    if (me.chute) me.vy += (-5.2 - me.vy) * ease(2.2, dt); else me.vy -= FALL * dt;
     me.pos.y += me.vy * dt;
-    W.pushOut(me.pos, .36, me.pos.y, me.pos.y + 1.75);
+    W.pushOut(me.pos, .34, me.pos.y, me.pos.y + 1.75);
     for (const v of vehicles) for (const k of [-.7, 0, .7]) { const r = v.plane ? Math.min(v.r, 2.2) : v.r; const dx = me.pos.x - v.pos.x - Math.sin(v.yaw) * v.spec.len * k, dz = me.pos.z - v.pos.z - Math.cos(v.yaw) * v.spec.len * k, d = Math.hypot(dx, dz) || .01; if (d < r + .3 && me.pos.y < v.pos.y + (v.kind === 'albatross' ? 0 : 1.4) && me.pos.y > v.pos.y - 2) { me.pos.x += dx / d * (r + .3 - d); me.pos.z += dz / d * (r + .3 - d); } }
     const g = W.floor(me.pos.x, me.pos.z, me.pos.y - Math.min(0, me.vy) * dt);
     me.swim = g < SEA - .8 && me.pos.y <= SEA - .5;
-    if (me.swim) { if (me.chute || me.vy < -4) burst(me.pos, 14, '#e9fbff', 4, .5); me.pos.y = SEA - 1.05 + Math.sin(clock * 2) * .06; me.vy = 0; me.ground = false; me.chute = false; }
-    else if (me.pos.y <= g + .02 || (me.ground && me.pos.y < g + .45 && me.vy <= 0)) { if (me.chute) { me.chute = false; say('Down safely.', 2); } me.pos.y = g; me.vy = 0; me.ground = true; } else me.ground = false;
-    hero.position.copy(me.pos); hero.rotation.set(me.swim ? 1.1 : 0, me.yaw, 0, 'YXZ'); if (me.swim) hero.position.y += .7;
-    animate(hero, me.speed, dt, me.chute ? 'fall' : me.swim ? 'swim' : ''); canopy.visible = me.chute; canopy.position.copy(me.pos); canopy.rotation.y = me.yaw;
+    if (me.swim) { if (me.chute || me.vy < -4) burst(me.pos, 14, '#e9fbff', 4, .5); me.pos.y = SEA - 1.05 + Math.sin(clock * 2) * .06; me.vy = 0; me.ground = false; me.chute = false; me.aloft = 0; }
+    else if (me.pos.y <= g + .02 || (me.ground && me.pos.y < g + .45 && me.vy <= 0)) {
+      if (me.chute) { me.chute = false; me.speed = Math.min(me.speed, 4); say('Down safely.', 2); }
+      if (!me.ground && me.vy < -1.5) { me.land = clamp((-me.vy - 1) / 8, .15, 1) * (me.speed > 2.5 ? .6 : 1); hero.blend = .2; if (me.vy < -13) { me.speed = 0; me.land = 1.25; thump(.4); } footfall(.5); }
+      me.pos.y = g; me.vy = 0; me.ground = true; me.aloft = 0;
+    } else { me.ground = false; me.aloft += dt; }
+    // the body: leaning into a start, back against a stop, and over into a turn
+    me.land *= Math.exp(-dt / .17); hero.wind = -1; const load = me.wind > 0 ? me.speed > 2.5 ? .4 : .85 : me.land; if (!me.wind) hero.wind = 1; hero.squat += (load - hero.squat) * ease(me.wind > 0 ? 24 : 16, dt);
+    const flat = me.ground && !me.swim; hero.speed = flat ? me.speed : 0; hero.yaw = me.yaw; hero.vy = me.vy; hero.dash = smooth(1.5, 5, me.speed);
+    hero.lean += ((me.swim ? 1.32 : flat ? clamp((me.speed - was) / Math.max(dt, .004) * .016, -.10, .13) : me.chute ? .1 : 0) - hero.lean) * ease(me.swim ? 5 : 9, dt); hero.bank += ((flat ? clamp(-me.speed * me.spin * .085, -.30, .30) : me.chute ? -me.spin * .25 : 0) - hero.bank) * ease(8, dt);
+    const pose = me.chute ? 'fall' : me.swim ? 'swim' : me.aloft > .12 ? 'leap' : 'stand'; if (pose !== hero.pose) { hero.pose = pose; if (pose === 'swim' || pose === 'fall') hero.blend = .4; }
+    hero.pos.x = me.pos.x; hero.pos.z = me.pos.z; const y = me.swim ? SEA - .32 : me.pos.y; hero.pos.y = flat || me.swim ? lerp(hero.pos.y, y, Math.abs(hero.pos.y - y) > 1.5 ? 1 : ease(18, dt)) : y;
+    if (hero.hits !== me.hits) { me.hits = hero.hits; if (flat && me.speed > .4) footfall(lerp(.10, .42, smooth(1, 7, me.speed))); }
+    canopy.visible = me.chute; canopy.position.copy(me.pos); canopy.rotation.set(0, me.yaw, hero.bank, 'YXZ');
   }
 
   function car(v, dt, gas, turn, brake) {
@@ -257,30 +269,41 @@
   }
 
   // ---------- sound ----------
-  let ac, eng, engG, windG, master;
+  let ac, eng, engG, windG, master, hiss;
   function audio() {
     if (ac) return; try {
       ac = new (window.AudioContext || webkitAudioContext)(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination);
       const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; engG = ac.createGain(); engG.gain.value = 0; eng = [1, 1.503].map(m => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.start(); o.connect(f); o.m = m; return o; }); f.connect(engG).connect(master);
       const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) d[i] = l = l * .97 + (Math.random() * 2 - 1) * .06;
+      hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); { const w = hiss.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1; }
       const n = ac.createBufferSource(); n.buffer = b; n.loop = true; n.start(); windG = ac.createGain(); windG.gain.value = .15; n.connect(windG).connect(master);
     } catch (e) { ac = null; }
   }
   function thump(k = 1) { if (!ac || muted) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(35, t + .25); g.gain.setValueAtTime(.7 * k, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(master); o.start(); o.stop(t + .4); }
+  // a shoe on the floor: a dull knock with a little grit, softer on grass
+  function footfall(k) {
+    if (!ac || muted) return; const t = ac.currentTime, soft = me.pos.y > W.terrain(me.pos.x, me.pos.z) - .02 && W.floor(me.pos.x, me.pos.z, me.pos.y) <= W.terrain(me.pos.x, me.pos.z) + .01 && !W.indoors(me.pos.x, me.pos.z);
+    for (const [type, freq, q, gain, len] of soft ? [['lowpass', 300, .7, .8, .09], ['bandpass', 2400, .6, .14, .12]] : [['lowpass', 210, 1, 1.1, .07], ['bandpass', 1500, 1.1, .3, .045]]) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = hiss; n.playbackRate.value = rand(.88, 1.14); f.type = type; f.frequency.value = freq * rand(.9, 1.1); f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(k * gain, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + len); n.connect(f).connect(g).connect(master); n.start(t, Math.random() * .7, len + .03); }
+  }
   function hum() { if (!ac) return; const v = me.car, t = ac.currentTime; master.gain.setTargetAtTime(muted ? 0 : .5, t, .05); const rev = v ? v.plane ? 48 + v.throttle * 72 : 42 + (Math.abs(v.v) % 14) * 4 + Math.abs(v.v) * 1.1 : 40; eng.forEach(o => o.frequency.setTargetAtTime(rev * o.m, t, .08)); engG.gain.setTargetAtTime(v ? v.plane ? .06 + v.throttle * .16 : .1 : 0, t, .12); windG.gain.setTargetAtTime(.14 + (v ? Math.min(.7, Math.abs(v.v) / 90) : 0) + (me.chute ? .3 : 0), t, .2); }
 
   // ---------- camera ----------
-  const look = new T.Vector3(), want = new T.Vector3(); let dist = 6;
+  const look = new T.Vector3(), want = new T.Vector3(), trail = new T.Vector3(); let dist = 6;
   function camera(dt, snap) {
     lookIdle += dt; const v = me.car;
-    if (v) { look.copy(v.pos); look.y += v.spec.seat + (v.plane ? .8 : .3); if (lookIdle > 1.6) { camYaw += wrap(v.yaw + (v.v < -2 && !v.plane ? Math.PI : 0) - camYaw) * ease(3.4, dt); camPitch += ((v.plane ? .17 - v.pitch * .5 : .2) - camPitch) * ease(2.4, dt); } }
-    else { look.copy(me.pos); look.y += me.chute ? 3 : 1.6; }
-    const base = (v ? v.plane ? v.spec.cam : 6.2 + v.spec.len * 1.5 : me.chute ? 17 : 5) * zoom + (v ? Math.abs(v.v) * .035 : 0), c = Math.cos(camPitch);
+    if (v) { look.copy(v.pos); look.y += v.spec.seat + (v.plane ? .8 : .3); trail.copy(me.pos); if (lookIdle > 1.6) { camYaw += wrap(v.yaw + (v.v < -2 && !v.plane ? Math.PI : 0) - camYaw) * ease(3.4, dt); camPitch += ((v.plane ? .17 - v.pitch * .5 : .2) - camPitch) * ease(2.4, dt); } }
+    else {
+      // trails a little behind, so starts, stops and jumps can be seen, and drifts round to follow
+      if (snap || trail.distanceToSquared(me.pos) > 25) trail.copy(me.pos); else { const k = ease(12, dt); trail.x += (me.pos.x - trail.x) * k; trail.z += (me.pos.z - trail.z) * k; trail.y += (me.pos.y - trail.y) * ease(me.ground ? 9 : 5, dt); }
+      look.copy(trail); look.y += me.chute ? 3 : me.swim ? 1.5 : 1.5;
+      if (lookIdle > 1.2 && me.speed > .6) { const a = wrap(me.yaw - camYaw); camYaw = wrap(camYaw + clamp(a, -1.2, 1.2) * (1 - smooth(2, 2.9, Math.abs(a))) * ease(lerp(.6, 1.5, smooth(1, 7, me.speed)), dt)); camPitch += (.14 - camPitch) * ease(.8, dt); }
+    }
+    const base = (v ? v.plane ? v.spec.cam : 6.2 + v.spec.len * 1.5 : me.chute ? 17 : 3.9 + me.speed * .10) * zoom + (v ? Math.abs(v.v) * .035 : 0), c = Math.cos(camPitch);
     let free = base; const dx = -Math.sin(camYaw) * c, dy = Math.sin(camPitch), dz = -Math.cos(camYaw) * c;
     for (let d = 1; d <= base; d += .5) { const x = look.x + dx * d, y = look.y + dy * d, z = look.z + dz * d; if (W.inside(x, y, z) && !(v && v.plane && d < v.r + 2)) { free = Math.max(1, d - .7); break; } }
     dist = free < dist || snap ? free : dist + (free - dist) * ease(4, dt); want.set(look.x + dx * dist, look.y + dy * dist, look.z + dz * dist);
     want.y = Math.max(want.y, W.terrain(want.x, want.z) + .5, SEA + .6); cam.position.copy(want); cam.lookAt(look);
-    const fov = 62 + (v ? Math.min(16, Math.abs(v.v) * .16) : 0) + (cam.aspect < .8 ? 10 : 0); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * ease(4, dt); cam.updateProjectionMatrix(); }
+    hero.on = !v && dist > .75; const fov = 60 + (v ? 2 + Math.min(16, Math.abs(v.v) * .16) : 7 * smooth(4, 7.2, me.speed)) + (cam.aspect < .8 ? 10 : 0); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * ease(4, dt); cam.updateProjectionMatrix(); }
   }
 
   // ---------- screen ----------
@@ -293,11 +316,11 @@
   }
   function labels() {
     const v = me.car, k = (a, b) => `<kbd>${a}</kbd> ${b}`; let h;
-    if (!v) h = [k('Shift', 'run'), k('Space', 'jump'), k('E', 'get in'), k('M', 'map'), k('T', 'later in the day'), k('G', 'graphics'), k('N', 'sound')];
+    if (!v) h = [k('Shift', 'sprint'), k('C', me.amble ? 'jog' : 'walk'), k('Space', 'jump'), k('E', 'get in'), k('M', 'map'), k('T', 'later in the day'), k('G', 'graphics'), k('N', 'sound')];
     else if (v.plane) h = [k('W', 'more power'), k('S', 'less'), k('↓', 'nose up'), k('↑', 'nose down'), k('A', '') + k('D', 'turn'), k('Space', 'brake'), k('E', 'get out')];
     else h = [k('W', 'drive'), k('S', 'reverse'), k('A', '') + k('D', 'steer'), k('Space', 'slide'), k('E', 'get out'), k('R', 'send car home')];
     $('help').innerHTML = h.join(' &nbsp;'); $('dash').hidden = !v; $('ride').textContent = v ? v.spec.name : ''; $('alt').hidden = $('thr').hidden = !(v && v.plane);
-    $('bUse').textContent = v ? 'Get out' : 'Get in'; $('bJump').textContent = v ? 'Brake' : 'Jump'; $('bUp').textContent = v && v.plane ? 'Faster' : v ? 'Gas' : 'Run'; $('bDown').hidden = !v; $('bDown').textContent = v && !v.plane ? 'Reverse' : 'Slower';
+    $('bUse').textContent = v ? 'Get out' : 'Get in'; $('bJump').textContent = v ? 'Brake' : 'Jump'; $('bUp').textContent = v && v.plane ? 'Faster' : v ? 'Gas' : 'Sprint'; $('bDown').hidden = !v; $('bDown').textContent = v && !v.plane ? 'Reverse' : 'Slower';
   }
   let tick = 0;
   function hud(dt) {
@@ -312,7 +335,7 @@
   // ---------- input ----------
   addEventListener('keydown', e => {
     if (!playing || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
-    if (e.code === 'KeyE') use(); if (e.code === 'KeyM') { bigMap = !bigMap; $('big').hidden = !bigMap; } if (e.code === 'KeyT') hour = (hour + 2) % 24;
+    if (e.code === 'KeyE') use(); if (e.code === 'KeyC' && !me.car) { me.amble = !me.amble; labels(); } if (e.code === 'KeyM') { bigMap = !bigMap; $('big').hidden = !bigMap; } if (e.code === 'KeyT') hour = (hour + 2) % 24;
     if (e.code === 'KeyG') { auto = false; set((quality + 2) % 3); say(['Graphics: fastest', 'Graphics: balanced', 'Graphics: best'][quality], 2); }
     if (e.code === 'KeyN') { muted = !muted; say(muted ? 'Sound off' : 'Sound on', 1.5); }
     if (e.code === 'KeyR' && me.car && !me.car.air) { const v = me.car; v.v = 0; leave(true); me.chute = false; goHome(v); say(`The ${v.spec.name} is back where it was parked.`, 3); }
@@ -331,11 +354,11 @@
   $('bUse').addEventListener('click', use);
 
   // ---------- loop ----------
-  let last = 0, clock = 0, slow = 0, frames = 0;
+  const test = window.tern = { hold: false }; let last = 0, clock = 0, slow = 0, frames = 0;
   const flare = new T.InstancedMesh(new T.SphereGeometry(.7, 8, 6), new T.MeshBasicMaterial({ color: '#ff5a48' }), W.beacons.length); W.beacons.forEach((b, i) => flare.setMatrixAt(i, new T.Matrix4().setPosition(b))); flare.frustumCulled = false; scene.add(flare);
   // picture quality: 2 full, 1 no ambient occlusion and thinner grass, 0 lightest
   let auto = true, was = 0, tried = 2, settle0 = 0;
-  function set(q) { quality = q; pic.ao.enabled = q === 2; pic.bloom.enabled = q > 0; grass.geometry.instanceCount = q === 2 ? 90000 : 35000; ratio = Math.min(devicePixelRatio || 1, [.85, 1, 1.25][q]); R.setPixelRatio(ratio); size(); }
+  function set(q) { quality = q; Crowd.detail = [.5, .8, 1][q]; pic.ao.enabled = q === 2; pic.bloom.enabled = q > 0; grass.geometry.instanceCount = q === 2 ? 90000 : 35000; ratio = Math.min(devicePixelRatio || 1, [.85, 1, 1.25][q]); R.setPixelRatio(ratio); size(); }
   function step(dt) {
     clock += dt; hour = (hour + dt / 60) % 24; const v = me.car;
     if (playing) {
@@ -355,11 +378,11 @@
     { const c = me.car, u = Look.uni; u.beam.value = c ? 1 : 0; if (c) { const f = c.spec.len + (c.plane ? 1.5 : .7); u.head.value.set(c.pos.x + Math.sin(c.yaw) * f, c.pos.y + (c.plane ? 1.6 : .75), c.pos.z + Math.cos(c.yaw) * f); u.aim.value.set(Math.sin(c.yaw), -.07 + Math.sin(c.pitch), Math.cos(c.yaw)).normalize(); } }
   }
   function frame(t) {
-    requestAnimationFrame(frame); const real = Math.min(.25, (t - last) / 1000 || .016); last = t; const dt = Math.min(.05, real);
+    requestAnimationFrame(frame); const real = Math.min(.25, (t - last) / 1000 || .016); last = t; const dt = test.hold ? 0 : Math.min(.05, real);
     step(dt);
-    if (playing) { camera(dt); hud(dt); hum(); }
+    if (playing) { camera(dt); hud(dt); hum(); if (test.shot) test.shot(); }
     else { const a = 2.35 + Math.sin(clock * .05) * .35, r = cam.aspect < .9 ? 150 : 118; cam.position.set(-20 + Math.cos(a) * r * .72, 7.5, 150 - Math.sin(a) * r * .62); cam.lookAt(-18, 9, 172); }
-    sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Crowd.draw(cam, dt); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
     // ease the resolution down on slower machines
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }
@@ -371,5 +394,5 @@
   $('go').addEventListener('click', () => { playing = true; $('title').hidden = true; $('hud').hidden = false; if (touch) useTouch(); $('go').blur(); audio(); camera(.016, true); say(touch ? 'The planes are through the glass doors ahead.' : 'The planes are through the glass doors ahead. Click the view to look with the mouse.', 6); });
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ p: me.pos.toArray(), h: hour }));
   hot && hot.ready ? hot.ready(start) : start(hot && hot.data);
-  window.tern = { me, vehicles, traffic, keys, step, folk, cam, R, use, pic, scene, set, sun, grass, setHour: h => hour = h, setView: (y, p) => { camYaw = y; camPitch = p; lookIdle = 0; } };
+  Object.assign(test, { hero, camera, walk, me, vehicles, traffic, keys, step, folk, cam, R, use, pic, scene, set, sun, grass, setHour: h => hour = h, setView: (y, p) => { camYaw = y; camPitch = p; lookIdle = 0; } });
 }

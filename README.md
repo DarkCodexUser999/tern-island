@@ -48,7 +48,7 @@ Every visual upgrade sits behind one number, so you can switch between them whil
 | LEVEL | What it adds |
 | --- | --- |
 | 0 | How the game first looked |
-| 1 | A full world: about 200,000 small parts (wall panels, window frames, balconies, pipes, signs, wires, airfield equipment), each kind drawn as one instanced mesh, with plain silhouettes on the far shore |
+| 1 | A full world: about 202,000 small parts (wall panels, window frames, balconies, pipes, signs, wires, airfield equipment), each kind drawn as one instanced mesh, with plain silhouettes on the far shore |
 | 2 | Real materials: colour, slope, roughness and occlusion for each surface, all worked out from the same height picture, in real sizes |
 
 LEVELs 3 to 9 are not built yet and look like LEVEL 2. The rules that place things are in `city.js`, the parts in `parts.js` and the materials in `surface.js`.

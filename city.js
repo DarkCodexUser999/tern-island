@@ -65,10 +65,11 @@ const City = (() => {
   const plot = (x, z, w, d, name = 'plot', y = .1) => { put(name, x, -.06, z, w, y + .06, d, 0, name === 'lane' ? '#46494c' : shade('#8f8a80', .05)); solid(x, z, w, d, -1, y); ground.push([x, z, w, d]); };
 
   // ---------- the town that is already there gets its missing pieces ----------
+  const DOORS = ['#5a3a26', '#24544a', '#6a2a20', '#2f4a66'];
   function oldTown() {
     for (const b of W.homes) {
       const fl = Math.floor(b.h / 3.3), tall = b.h > 7; for (let k = 0; k < 4; k++) { const wide = k % 2 ? b.d : b.w, off = (k % 2 ? b.w : b.d) / 2, a = k * PI / 2, n = Math.max(1, Math.floor(wide / 3.6)); at(b.x + Math.sin(a) * off, .06, b.z + Math.cos(a) * off, a);
-        for (let f = 0; f < fl; f++) for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * wide, y = f * 3.3 + .25, door = f === 0 && k % 2 === 0 && i === n >> 1; if (door) { put('meter', u + 1.5, 0, 0); continue; }
+        for (let f = 0; f < fl; f++) for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * wide, y = f * 3.3 + .25, door = f === 0 && k % 2 === 0 && i === n >> 1; if (door) { put('doorway', u, .04, 0, 1, 1, 1, 0, DOORS[Math.abs(Math.round(b.x * 7 + b.z * 3 + k)) % 4]); put('meter', u + 1.5, 0, 0); continue; }
           if (chance(.3)) put('ac', u + rand(-.3, .3), y - .02, .05); if (f && chance(.22)) put('grill', u, y + .05, .06, 2.7, 1.08, 1, 0, pick(['#e6e4dc', '#4a4f52'])); else if (tall && f && chance(.35)) put('chajja', u, y + .15, .05, 2.6, 1, .9, 0, '#b8b3a7'); if (chance(.1)) put('laundry', u, y - .1, -.3, 1.6, 1, 1); }
         if (k % 2 === 0) for (const s of [-1, 1]) { const u = s * wide * .31; put('sign', u, tall ? 3.72 : 2.95, tall ? 1.95 : .12, wide * .3 / 3, 1, 1, 0, new T.Color(Math.floor(rnd() * Parts.SHOPS.length), 0, 0)); if (!tall) put('awning', u, .02, .05, wide * .3, 1, .9, 0, shade(pick(CLOTHS))); if (chance(.5)) put('crate', u + rand(-1, 1), .1, .8, 1, 1, 1, 0, pick(['#d8932a', '#c8382a', '#7a9a35'])); put('tube', u, 2.72, .1); }
         put('pipe', wide * .5 - .7, 0, .09, 1, b.h, 1, 0, '#6f7476'); for (let f = 0; f < fl; f++) put('clamp', wide * .5 - .7, f * 3.3 + 1.6, .07, 1, 1, 1, 0, '#6f7476'); }

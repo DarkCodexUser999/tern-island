@@ -99,24 +99,36 @@ const Look = (() => {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', only((plain ? 'mat4 bent=bend();' : '') + BENT, '#include <begin_vertex>'));
   }
   const bentShadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); bentShadow.onBeforeCompile = s => bendy(s, true);
+  // LEVEL 1: boxes close to the camera get rounded edges. Their texture coordinates run 0 to 1 over each face, so the slope of
+  // those against position tells how far this pixel is from the edge in metres, and the light bends over the last bit of it.
+  const ROUND = `
+    #if LV>=1
+    {vec3 px=dFdx(vG),py=dFdy(vG);vec2 ux=dFdx(vW),uy=dFdy(vW);float dt=ux.x*uy.y-ux.y*uy.x,nr=vE*(1.-smoothstep(14.,30.,length(vViewPosition)));
+      if(nr>.01&&abs(dt)>1e-14){vec3 tu=(px*uy.y-py*ux.y)/dt,tv=(py*ux.x-px*uy.x)/dt;float lu=length(tu),lv=length(tv),r=min(.022,.22*min(lu,lv));
+        float eu=1.-smoothstep(0.,r,(.5-abs(vW.x-.5))*lu),ev=1.-smoothstep(0.,r,(.5-abs(vW.y-.5))*lv);
+        normal=normalize(normal+mat3(viewMatrix)*(tu/lu*sign(vW.x-.5)*eu+tv/lv*sign(vW.y-.5)*ev)*nr*.9);}}
+    #endif
+    `;
   function surf(o) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: o.rough ?? .8, metalness: o.metal ?? 0, side: o.side ?? T.FrontSide, transparent: !!o.alpha, envMapIntensity: o.env ?? 1, ...(o.more || {}) });
     if (o.coat) { const p = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: o.rough, metalness: o.metal, clearcoat: 1, clearcoatRoughness: .04 }); return wire(p, o); }
     return wire(m, o);
   }
+  const wired = [];
   function wire(m, o) {
+    wired.push(m); m.defines = { ...m.defines, LV: Math.min(Level.LEVEL, Level.TOP) };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { sMap: { value: o.tex.map }, sNor: { value: o.tex.nor }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, uLow: U.low, uGain: U.gain, uSun: U.dir, ...(o.uniforms || {}) });
       if (o.skin) { bendy(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor*=aTint;vWho=aWho;'); }
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;varying float vE;${o.vert || ''}`)
         .replace('#include <fog_vertex>', `#include <fog_vertex>
           vec4 lp=vec4(transformed,1.);vec3 ln=objectNormal;
           #ifdef USE_INSTANCING
           lp=instanceMatrix*lp;ln=mat3(instanceMatrix)*ln;
           #endif
-          vP=${o.skin ? 'position' : o.local ? 'transformed' : 'lp.xyz'};vN3=normalize(${o.skin ? 'normal' : o.local ? 'objectNormal' : 'ln'});vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=${o.skin ? 'aWho.x' : 'seed'};`);
+          vP=${o.skin ? 'position' : o.local ? 'transformed' : 'lp.xyz'};vN3=normalize(${o.skin ? 'normal' : o.local ? 'objectNormal' : 'ln'});vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=${o.skin ? 'aWho.x' : 'abs(seed)'};vE=${o.skin ? '0.' : 'step(seed,-1e-9)'};${o.vend || ''}`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D sMap,sNor;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;${o.skin ? 'varying vec4 vWho;' : ''}
+        uniform sampler2D sMap,sNor;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed,vE;${o.vary || ''}${o.skin ? 'varying vec4 vWho;' : ''}
         float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}${LAMPS}${o.head || ''}`)
         .replace('#include <map_fragment>', `
           vec3 an=abs(vN3),t1,t2;vec2 suv;float rAdd=0.,mAdd=0.,bumpK=1.;vec3 glowAdd=vec3(0.);
@@ -131,7 +143,7 @@ const Look = (() => {
           ${o.extra || ''}`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(roughness+(.5-sm.a)*${(o.rv ?? .15).toFixed(3)}+rAdd,.03,1.);`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=clamp(metalness+mAdd,0.,1.);')
-        .replace('#include <normal_fragment_maps>', `normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);`)
+        .replace('#include <normal_fragment_maps>', `normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);${o.edge ? ROUND : ''}`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           float sh1=shelter(vG),rs1=roofSun(vG,length(vViewPosition));reflectedLight.directDiffuse*=rs1;reflectedLight.directSpecular*=rs1;reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,vec3(.30,.55,.15))),reflectedLight.indirectDiffuse,.58)*sh1;reflectedLight.indirectSpecular*=mix(1.,sh1,.7);`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG));if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;');
@@ -139,10 +151,10 @@ const Look = (() => {
     m.customProgramCacheKey = () => o.id; return m;
   }
   const mats = {
-    solid: surf({ id: 'solid', tex: tex.plaster, scale: .6, rough: .62, bump: .22, tint: .6, macro: .16 }),
-    wall: surf({ id: 'wall', tex: tex.plaster, scale: .38, rough: .9, bump: .5, extra: `
+    solid: surf({ id: 'solid', edge: true, tex: tex.plaster, scale: .6, rough: .62, bump: .22, tint: .6, macro: .16 }),
+    wall: surf({ id: 'wall', edge: true, tex: tex.plaster, scale: .38, rough: .9, bump: .5, extra: `
       if(an.y<.5){float st=texture2D(sMap,vec2(suv.x*1.7,suv.y*.06)).a;diffuseColor.rgb*=1.-smoothstep(.5,.85,st)*.22;diffuseColor.rgb*=.68+.32*smoothstep(0.,2.2,vP.y+sm.a*.8);}` }),
-    brick: surf({ id: 'brick', tex: tex.brick, scale: .55, rough: .92, bump: .8, macro: .4, extra: 'if(an.y<.5)diffuseColor.rgb*=.7+.3*smoothstep(0.,2.,vP.y);' }),
+    brick: surf({ id: 'brick', edge: true, tex: tex.brick, scale: .55, rough: .92, bump: .8, macro: .4, extra: 'if(an.y<.5)diffuseColor.rgb*=.7+.3*smoothstep(0.,2.,vP.y);' }),
     tile: surf({ id: 'tile', tex: tex.tile, scale: .42, rough: .85, bump: .9, macro: .55, uv: 'if(an.x>an.z){suv=vec2(vP.z,-vP.x*sign(vN3.x)*1.12);t1=vec3(0,0,1);t2=vec3(-sign(vN3.x),0,0);}else{suv=vec2(vP.x,-vP.z*sign(vN3.z)*1.12);t1=vec3(1,0,0);t2=vec3(0,0,-sign(vN3.z));}' }),
     shell: surf({ id: 'shell', tex: tex.plaster, scale: .3, rough: .38, metal: .55, bump: .12, tint: .5, side: T.DoubleSide, extra: 'float sc=vW.y*30.,sw=fwidth(sc);float sf=abs(fract(sc)-.5);float seam=smoothstep(.44,.49,sf)*(1.-smoothstep(.12,.4,sw));diffuseColor.rgb*=1.-seam*.4;' }),
     ground: surf({ id: 'asphalt', tex: tex.asphalt, scale: .42, rough: .9, bump: .75, macro: .5, rv: .3, side: T.DoubleSide, extra: `
@@ -184,10 +196,10 @@ const Look = (() => {
     luggage: surf({ id: 'luggage', local: true, tex: tex.plaster, scale: 2, rough: .42, metal: .08, bump: .1, tint: .3, macro: .15 }),
     rubber: surf({ id: 'rubber', local: true, tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
     alloy: surf({ id: 'alloy', local: true, tex: tex.plaster, scale: 1, rough: .22, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
-    wood: surf({ id: 'wood', tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
+    wood: surf({ id: 'wood', edge: true, tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
     // conveyor rubber: ribs travel along the strip, whose second texture coordinate is in metres
     belt: surf({ id: 'belt', tex: tex.cloth, scale: 3, rough: .7, bump: .3, tint: .5, extra: 'float rb=abs(fract((vW.y-uTime*.5)*2.5)-.5);float rw=fwidth(vW.y*2.5);diffuseColor.rgb*=1.+1.6*smoothstep(.47-rw,.49,rb)*(1.-smoothstep(.2,.7,rw));' }),
-    satin: surf({ id: 'satin', tex: tex.plaster, scale: 1, rough: .34, metal: .85, bump: .015, tint: .15, macro: .05, rv: .1 }),
+    satin: surf({ id: 'satin', edge: true, tex: tex.plaster, scale: 1, rough: .34, metal: .85, bump: .015, tint: .15, macro: .05, rv: .1 }),
     // ceiling coffers: the first spare number is how much a face glows, the second how that changes after dark
     coffer: surf({ id: 'coffer', tex: tex.plaster, scale: .5, rough: .6, bump: .05, tint: .2, macro: .05, extra: 'glowAdd=vColor.rgb*vW.x*max(0.,1.+uNight*vW.y);' }),
     // the same pattern painted on, for columns too far away to need real recesses
@@ -224,6 +236,41 @@ const Look = (() => {
     vec2 ru=(an.y>.75?vP.xz:(an.x>an.z?vP.zy:vP.xy));vec4 rk=texture2D(rMap,ru*.09),rk2=texture2D(rMap,ru*.4);vec4 sd=texture2D(dMap,vP.xz*.24);
     vec3 k=mix(kg,rk.rgb*2.*(.6+.8*rk2.a),rw);k=mix(k,sd.rgb*2.*(.88+.24*g2),dw);diffuseColor.rgb*=k;
     nm=mix(nm,texture2D(rNor,ru*.09).xyz*2.-1.,rw);nm=mix(nm,texture2D(dNor,vP.xz*.24).xyz*2.-1.,dw);bumpK=1.-smoothstep(60.,400.,far)*.6+rw*.7;` });
+
+  // LEVEL 1: whole buildings as single boxes. The windows are worked out per pixel from the size of the box, in the same bays and
+  // storeys that the separate frames, sills and wall panels are placed by, so the simple version carries on where those stop.
+  const BAY = 3.3, STOREY = 3.2, SKIN = .16;   // SKIN: how far the wall panels stand in front of the box
+  const facade = (id, half, low, high, extra = '') => surf({ id, tex: tex.plaster, scale: .38, rough: .9, bump: .4,
+    vert: 'varying vec3 vL,vD,vF;varying float vR;', vary: 'varying vec3 vL,vD,vF;varying float vR;',
+    vend: `
+      #ifdef USE_INSTANCING
+      vD=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vR=fract(dot(instanceMatrix[3].xz,vec2(.3713,.7297)));
+      #else
+      vD=vec3(1.);vR=0.;
+      #endif
+      vL=position*vD;vF=normal;`,
+    extra: `
+      if(abs(vF.y)<.5){
+        float sx=step(.5,abs(vF.x)),W=mix(vD.x,vD.z,sx)+${(SKIN * 2).toFixed(2)},u=mix(vL.x,vL.z,sx),n=max(1.,floor(W/${BAY}+.5)),bw=W/n,c=(u/W+.5)*n,fl=floor(vL.y/${STOREY});
+        vec2 q=vec2((fract(c)-.5)*bw,vL.y-fl*${STOREY}),cell=vec2(floor(c)+vF.x*17.+vF.z*31.,fl)+floor(vR*911.);float wu=fwidth(u)+1e-4,wv=fwidth(vL.y)+1e-4,hw=${half}*bw;
+        float sill=${low},head=${high},win=smoothstep(-wu,wu,hw-abs(q.x))*smoothstep(-wv,wv,q.y-sill)*smoothstep(-wv,wv,head-q.y);
+        float bar=max(1.-smoothstep(.03,.03+wu,abs(q.x)),1.-smoothstep(.03,.03+wu,abs(abs(q.x)-hw+.03)));bar=max(bar,1.-smoothstep(.03,.03+wv,abs(q.y-sill-.03)));bar=max(bar,1.-smoothstep(.03,.03+wv,abs(q.y-head+.42)));bar*=1.-smoothstep(.05,.3,max(wu,wv));
+        float r1=hh(cell+.5),r2=hh(cell+7.7),r3=hh(cell+3.1);vec3 room=mix(vec3(.030,.040,.046),mix(vec3(.40,.34,.26),vec3(.26,.33,.36),r2),step(.45,r1)*step(abs(q.x)/hw,mix(.35,1.,r3))*.8);
+        float st=texture2D(sMap,vec2(suv.x*1.7,suv.y*.06)).a;diffuseColor.rgb*=1.-smoothstep(.45,.85,st)*.30;diffuseColor.rgb*=.62+.38*smoothstep(0.,2.6,vL.y+sm.a*.8);diffuseColor.rgb*=1.-.28*smoothstep(-.6,.0,vL.y-vD.y);
+        float band=1.-smoothstep(.05,.05+wv,min(q.y,${STOREY}-q.y));diffuseColor.rgb*=1.-band*.25;
+        ${extra}
+        vec3 paint=max(vColor.rgb,vec3(.02));diffuseColor.rgb=mix(diffuseColor.rgb,mix(room,vec3(.55,.54,.50),bar)/paint,win);
+        rAdd-=win*(1.-bar)*.82;bumpK=1.-win;
+        float lit=step(.52,r2)*uNight*win*(1.-bar);glowAdd=mix(vec3(1.,.62,.30),vec3(.80,.90,1.),step(.72,r3))*lit*(.55+.5*r1);
+      }else if(vF.y>.5){float s2=texture2D(sMap,vP.xz*.05).a;diffuseColor.rgb=vec3(.30,.285,.26)*(.62+.6*s2)*(.8+.4*sm.a)/max(vColor.rgb,vec3(.02));}` });
+  mats.home = facade('home', '.24', '.95', '2.35');
+  mats.shop = facade('shop', '.24', '(fl<.5?.15:.95)', '(fl<.5?2.45:2.35)', `if(fl<.5){float sh=step(.4,hh(cell+9.));vec3 slat=mix(vec3(.10,.17,.20),vec3(.27,.27,.25),step(.5,r1));room=mix(vec3(.10,.075,.05),slat*(.8+.3*step(.5,fract(q.y*9.))),sh);hw=.42*bw;win=smoothstep(-wu,wu,hw-abs(q.x))*smoothstep(-wv,wv,q.y-.12)*smoothstep(-wv,wv,2.45-q.y);bar=0.;rAdd+=win*.8;r2*=1.-sh*.6;}`);
+  mats.office = facade('office', '.485', '(fl<.5?.1:.62)', '3.12', 'room=mix(vec3(.022,.040,.050),vec3(.10,.12,.12),step(.7,r1)*.6);');
+  // corrugated sheet: ridges every 7.5 cm run down the slope, and rust gathers along the lower edge
+  mats.sheet = surf({ id: 'sheet', tex: tex.plaster, scale: .4, rough: .62, bump: .25, side: T.DoubleSide, extra: `
+    float cu=vW.x*vW.y*0.+((an.x>an.z)?vP.z:vP.x)*13.33,cw=fwidth(cu),rd=sin(cu*6.2832)*(1.-smoothstep(.25,.7,cw));diffuseColor.rgb*=1.+rd*.16;nm.x+=cos(cu*6.2832)*2.2*(1.-smoothstep(.2,.6,cw))*step(an.x,an.z+1e-3);
+    float ru=smoothstep(.52,.78,texture2D(sMap,vP.xz*.16+vP.y*.1).a);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.065,.03)/max(vColor.rgb,vec3(.05)),ru*.7);rAdd+=ru*.3;` });
+  Level.watch(n => { n = Math.min(n, Level.TOP); for (const m of wired) if (m.defines.LV !== n) { m.defines.LV = n; m.needsUpdate = true; } });
 
   // ---------- sky ----------
   const U = { top: { value: new T.Color() }, low: { value: new T.Color() }, glow: { value: new T.Color() }, dir: { value: new T.Vector3(0, 1, 0) }, night: uni.night, t: uni.time, gain: { value: 1 } };
@@ -321,8 +368,8 @@ const Look = (() => {
         for (const p of [[ox - dx, 0, oz - dz], [ox + dx, 0, oz + dz], [ox + lx * .35 + dx * .7, h * .55, oz + lz * .35 + dz * .7], [ox + lx * .35 - dx * .7, h * .55, oz + lz * .35 - dz * .7], [ox + lx, h, oz + lz]]) { P.push(...p); H.push(p[1]); X.push(b * 9 / n * .17); } I.push(...[0, 1, 2, 0, 2, 3, 3, 2, 4].map(i => at + i)); }
       const g = new T.InstancedBufferGeometry(); g.setIndex(I); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('tip', new T.Float32BufferAttribute(H, 1)); g.setAttribute('bl', new T.Float32BufferAttribute(X, 1)); g.boundingSphere = new T.Sphere(new T.Vector3(CELL / 2, 0, CELL / 2), 11); return g; };
     const full = 2500, off = new Float32Array(full * 4); for (let i = 0; i < off.length; i++) off[i] = rnd(); const share = new T.InstancedBufferAttribute(off, 4), near = blades(9, 1), far = blades(5, 1.7); for (const g of [near, far]) { g.setAttribute('off', share); g.instanceCount = full; }
-    const eye = { value: new T.Vector3() }, m = new T.MeshStandardMaterial({ roughness: .8, side: T.DoubleSide });
-    m.onBeforeCompile = s => { Object.assign(s.uniforms, hu, { eye, mask: { value: mask }, uTime: uni.time, gMap: { value: tex.grass.map } });
+    const maskU = { value: mask }, eye = { value: new T.Vector3() }, m = new T.MeshStandardMaterial({ roughness: .8, side: T.DoubleSide });
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, hu, { eye, mask: maskU, uTime: uni.time, gMap: { value: tex.grass.map } });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 off;attribute float tip,bl;uniform vec3 eye;uniform float uTime;uniform sampler2D mask,gMap;varying vec3 gC;${HGT}`)
         .replace('#include <begin_vertex>', `vec3 o3=modelMatrix[3].xyz;vec2 q=o3.xz+fract(off.xy+fract(sin(vec2(dot(o3.xz,vec2(.171,.313)),dot(o3.xz,vec2(.269,.183))))*437.58))*${CELL}.;float d=distance(q,eye.xz);float mk=texture2D(mask,(q+hInfo.y*.5)/hInfo.y).r;
           float k=mk*(1.-smoothstep(${(REACH * .68).toFixed(1)},${REACH.toFixed(1)},d));float hs=k*(.13+.30*off.z*off.z)*(.55+mk*.75);if(mk<.35)hs=0.;
@@ -334,7 +381,7 @@ const Look = (() => {
     const px = mask.image.width, im = mask.image.getContext('2d').getImageData(0, 0, px, px).data, wide = Math.ceil(size / CELL), grows = new Uint8Array(wide * wide), base = Math.floor(-size / 2 / CELL);
     for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) if (im[(y * px + x) * 4] > 88) { const i = Math.floor(((x + .5) / px - .5) * size / CELL) - base, j = Math.floor(((y + .5) / px - .5) * size / CELL) - base; if (i >= 0 && j >= 0 && i < wide && j < wide) grows[j * wide + i] = 1; }
     const all = new T.Group(), N1 = Math.ceil(REACH / CELL); for (let i = -N1; i <= N1; i++) for (let j = -N1; j <= N1; j++) { const t = new T.Mesh(near, m); t.receiveShadow = true; t.userData = { i, j }; all.add(t); }
-    all.userData = { eye: eye.value, thick(k) { near.instanceCount = far.instanceCount = Math.round(full * k); }, follow(cam) { eye.value.copy(cam.position); const ci = Math.floor(cam.position.x / CELL), cj = Math.floor(cam.position.z / CELL);
+    all.userData = { eye: eye.value, mask: maskU, thick(k) { near.instanceCount = far.instanceCount = Math.round(full * k); }, follow(cam) { eye.value.copy(cam.position); const ci = Math.floor(cam.position.x / CELL), cj = Math.floor(cam.position.z / CELL);
       for (const t of all.children) { const a = ci + t.userData.i, b = cj + t.userData.j, i = a - base, j = b - base, x = a * CELL, z = b * CELL, dx = Math.max(x - eye.value.x, 0, eye.value.x - x - CELL), dz = Math.max(z - eye.value.z, 0, eye.value.z - z - CELL), d = Math.hypot(dx, dz); t.visible = d < REACH && i >= 0 && j >= 0 && i < wide && j < wide && !!grows[j * wide + i]; if (!t.visible) continue; t.geometry = d < 11 ? near : far; if (t.position.x !== x || t.position.z !== z || !t.userData.set) { t.position.set(x, heightAt(x + CELL / 2, z + CELL / 2), z); t.userData.set = 1; } } } };
     return all;
   }
@@ -396,7 +443,7 @@ const Look = (() => {
         void main(){vec3 c=sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse,u).rgb),1.)).rgb;
           vec3 e=exp2(floor(log2(max(c,1e-4)))-10.);c=floor(c/e)*e;   // cut to half-float steps, so the grade starts from the same numbers it always has
           float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}` })));
-    return { comp, ao, bloom, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
+    return { comp, ao, bloom, hide, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
   }
-  return { bentShadow, surf, tex, mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
+  return { bentShadow, surf, tex, mats, signs, uni, U, BAY, STOREY, SKIN, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
 })();

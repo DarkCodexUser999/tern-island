@@ -39,7 +39,7 @@ const World = (() => {
       M4.compose(V1.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), V2.set(sx, sy, sz)); if (this.f) M4.premultiply(this.f);
       N3.getNormalMatrix(M4);
       col.set(color);
-      const P = g.attributes.position, N = g.attributes.normal, UV = g.attributes.uv, v = new T.Vector3(), id = Seed.shape() * 97;
+      const P = g.attributes.position, N = g.attributes.normal, UV = g.attributes.uv, v = new T.Vector3(), id = Seed.shape() * 97 * (geo === unitBox ? -1 : 1);
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(M4); this.p.push(v.x, v.y, v.z);
         v.fromBufferAttribute(N, i).applyMatrix3(N3).normalize(); this.n.push(v.x, v.y, v.z);
@@ -183,7 +183,7 @@ const World = (() => {
   function near(x, z, r, fn) {
     for (let i = Math.floor((x - r) / BIN); i <= Math.floor((x + r) / BIN); i++)
       for (let j = Math.floor((z - r) / BIN); j <= Math.floor((z + r) / BIN); j++) {
-        const list = bins.get(key(i, j)); if (list) for (const b of list) fn(b);
+        const list = bins.get(key(i, j)); if (list) for (const b of list) if (!(b.lv > Level.LEVEL)) fn(b);   // what a LEVEL adds is only solid while it shows
       }
   }
   // Highest surface you could be standing on at height y
@@ -271,6 +271,7 @@ const World = (() => {
   const spin = [];          // {o, axis, speed}: turning things (radar, turbines)
   const parking = [];       // {x, z, yaw, kind}: where cars start
   const beacons = [];
+  const homes = [];         // {x, z, w, d, h}: the town's houses
   let sock;
 
   const world = {};
@@ -403,6 +404,7 @@ const World = (() => {
     // ---- town ----
     const wall = ['#c9bda6', '#b99a80', '#b5b8b1', '#d2cbbb', '#a98a76', '#b4ae98', '#c4ae84', '#a3a9ac'], bricks = ['#7a4f41', '#6b483c', '#8a6a57', '#665349'], tile = ['#7d4a3a', '#663f35', '#505357', '#85543f'];
     const windows = (x, z, w, d, h) => {
+      homes.push({ x, z, w, d, h });
       const fl = Math.floor(h / 3.3);
       for (let f = 0; f < fl; f++) {
         const y = f * 3.3 + 1.2;
@@ -481,7 +483,8 @@ const World = (() => {
     for (const [x, z] of planters) { const m = new T.Mesh(bush.leaf, bush.mat); m.position.set(x, -.75, z); m.rotation.y = x; m.scale.setScalar(.52); m.castShadow = m.receiveShadow = true; scene.add(m); (world.leaves ||= []).push(m); }
     // greenery the terminal asked for: shrubs in troughs, palms indoors and out
     const stem = new Mesher(); stem.skin((a, b) => { const t = a / 14, q = b / 10 * Math.PI * 2, r = .19 - .07 * t + .012 * (a % 2) + (t < .08 ? .07 : 0); return [Math.cos(q) * r + t * t * .5, -.2 + t * 6.5, Math.sin(q) * r]; }, 14, 10, '#8a7558', { wrap: true });
-    const kinds = { bush: { ...bush, mat: Look.foliage('leaf', true) }, palm: { wood: stem, leaf: Look.treeShape('palm'), mat: Look.foliage('palm', true) } };
+    world.flora = { bush, stem };
+    const kinds = { bush: { ...bush, mat: Look.foliage('leaf', true) }, palm: { wood: stem, leaf: Look.treeShape('palm'), mat: Look.foliage('palm', true) } }; world.flora.palm = kinds.palm;
     for (const kind in kinds) { const list = world.plants.filter(p => (p[4] || 'bush') === kind), k = kinds[kind]; if (!list.length) continue;
       const items = list.map(([x, y, z, s], i) => [new T.Matrix4().compose(V1.set(x, y - (kind === 'bush' ? 2.8 * s : 0), z), Q.setFromEuler(E.set(0, i * 2.4, 0)), V2.set(s, s * (.9 + hash(i, 3) * .2), s))]);
       if (kind === 'palm') swarm(scene, [[k.wood.mesh(mats.solid).geometry, mats.solid]], items, { cell: 60 }); (world.leaves ||= []).push(...swarm(scene, [[k.leaf, k.mat]], items, { cell: 40 })); }
@@ -547,5 +550,5 @@ const World = (() => {
   }
 
   const indoors = (x, z, y = 1) => Terminal.indoors(x, z, y);
-  return { world, swarm, detail, shift, boxes, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
+  return { world, homes, roads, roadGap, swarm, detail, shift, boxes, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
 })();

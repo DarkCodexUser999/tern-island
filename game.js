@@ -308,7 +308,7 @@
   }
 
   // ---------- screen ----------
-  const mapImg = W.drawMap(1000), mini = $('map').getContext('2d'), big = $('big').getContext('2d'); let shown = '';
+  let mapImg = W.drawMap(1000); const mini = $('map').getContext('2d'), big = $('big').getContext('2d'); let shown = '';
   function drawMini(g, n, cx, cz, span) {
     const k = n / span, at = (x, z) => [(x - cx) * k + n / 2, (z - cz) * k + n / 2]; g.fillStyle = '#17707c'; g.fillRect(0, 0, n, n);
     const s = W.SIZE * k, [ox, oy] = at(-W.SIZE / 2, -W.SIZE / 2); g.drawImage(mapImg, ox, oy, s, s);
@@ -388,7 +388,7 @@
   }
   const middle = new T.Vector3(0, 0, 160);
   function draw(real) {
-    Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(still ? cam.position : me.car ? me.car.pos : playing ? me.pos : middle); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); City.draw(cam, quality); sky.position.copy(cam.position); light(still ? cam.position : me.car ? me.car.pos : playing ? me.pos : middle); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
   }
   // One frozen moment, for tools/shot or a page opened with ?freeze=12&view=apron&level=0. The game runs to that many seconds
   // after stepping inside, always in the same small steps, and stops there. The number keys still switch LEVEL.
@@ -405,7 +405,8 @@
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }
   }
-  Travel.make({ me, hero, map: mapImg, say, labels, touch: () => touch, quiet: () => sayT <= 0, look: (y, p, snap) => { camYaw = y; camPitch = p; lookIdle = 0; if (snap) camera(.016, true); }, near: n => { cam.near = n; cam.updateProjectionMatrix(); }, clock: s => { const h = ((hour + s / PACE) % 24 + 24) % 24; return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }, audio: () => ac && !muted ? { ac, master, hiss } : null });
+  City.make(scene, pic, grass, { get: () => mapImg, set: c => { mapImg = c; } });
+  Travel.make({ me, hero, map: () => mapImg, say, labels, touch: () => touch, quiet: () => sayT <= 0, look: (y, p, snap) => { camYaw = y; camPitch = p; lookIdle = 0; if (snap) camera(.016, true); }, near: n => { cam.near = n; cam.updateProjectionMatrix(); }, clock: s => { const h = ((hour + s / PACE) % 24 + 24) % 24; return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }, audio: () => ac && !muted ? { ac, master, hiss } : null });
   function start(saved) {
     if (saved && Array.isArray(saved.p) && saved.p.every(Number.isFinite)) { me.pos.set(...saved.p); me.pos.y = Math.max(W.floor(me.pos.x, me.pos.z, me.pos.y + 1), SEA - 1); hour = +saved.h || hour; }
     labels(); $('go').disabled = false; $('go').textContent = 'Step inside'; const q = Level.asked; if (q.has('freeze')) freeze(+q.get('freeze') || 0, q.get('view'), q.get('hour')); test.ready = true; requestAnimationFrame(frame);

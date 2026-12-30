@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tern Island</title>
-<meta name="claude:search" content="Tern Island is an original 3D open-world game prototype played in the browser. Walk through a glass airport terminal, borrow any car, drive the town and coast road, and take off in one of three planes. Realistic lighting, water, grass and aircraft, with day and night. Also: airport game, flying and driving sandbox, free-roam island.">
+<meta name="claude:search" content="Tern Island is an original 3D open-world game prototype played in the browser. Walk through a grand airport terminal with a white coffered ceiling, check in, go through security, board a jet and fly from a window seat while ground crew load bags outside. Or borrow any car, drive the town and coast road, and fly one of three planes yourself. Day and night. Also: airport game, airport simulator, flying and driving sandbox, free-roam island.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
 <style>
@@ -46,7 +46,7 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 #touch button{position:absolute;pointer-events:auto;width:66px;height:66px;border-radius:50%;background:#123c4acc;color:var(--cream);font-weight:800;font-size:14px;touch-action:none}
 #stick{position:absolute;left:20px;bottom:26px;width:128px;height:128px;border-radius:50%;background:#123c4a80;border:3px solid #f6ead299;pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:36px;top:36px;width:50px;height:50px;border-radius:50%;background:var(--cream)}
-.touch #help{display:none}.touch #dash{bottom:190px}.touch #say{bottom:auto;top:clamp(140px,24vw,220px);width:max-content}
+.touch #help{display:none}.touch #dash{bottom:190px}.touch #say{bottom:auto;top:clamp(140px,24vw,220px);width:max-content}.touch #pass:not([hidden])~#say{top:auto;bottom:196px}
 @media(pointer:coarse){#keys{display:none}}
 @media(max-width:640px){#place{font-size:16px;left:12px;top:10px}#map{right:10px;top:10px}#help{font-size:13px}#pass{left:12px;top:76px;width:176px;padding:8px 10px 6px}#pass b{font-size:22px}#pass span{font-size:15px}#pass em{font-size:18px}}
 </style>
@@ -74,11 +74,11 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 
 <section id="title">
   <h1>Tern Island</h1>
-  <p id="intro">One island, one airfield, nowhere you have to be. Borrow a car, cross the runway, or take a plane out over the sea.</p>
+  <p id="intro">One island, one busy airport, nowhere you have to be. Catch a flight, borrow a car, or take a plane up yourself.</p>
   <div id="row">
     <button id="go" disabled>Loading</button>
     <ul id="keys">
-      <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move</li><li>Mouse look</li><li><kbd>E</kbd> get in or out</li><li><kbd>M</kbd> map</li>
+      <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move</li><li>Mouse look</li><li><kbd>E</kbd> use or get in</li><li><kbd>M</kbd> map</li>
     </ul>
   </div>
 </section>

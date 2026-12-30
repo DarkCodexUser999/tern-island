@@ -322,7 +322,7 @@
     else if (v.plane) h = [k('W', 'more power'), k('S', 'less'), k('↓', 'nose up'), k('↑', 'nose down'), k('A', '') + k('D', 'turn'), k('Space', 'brake'), k('E', 'get out')];
     else h = [k('W', 'drive'), k('S', 'reverse'), k('A', '') + k('D', 'steer'), k('Space', 'slide'), k('E', 'get out'), k('R', 'send car home')];
     $('help').innerHTML = h.join(' &nbsp;'); $('dash').hidden = !v; $('ride').textContent = v ? v.spec.name : ''; $('alt').hidden = $('thr').hidden = !(v && v.plane);
-    $('bUse').textContent = v ? 'Get out' : 'Use'; $('bJump').textContent = v ? 'Brake' : 'Jump'; $('bUp').textContent = v && v.plane ? 'Faster' : v ? 'Gas' : 'Sprint'; $('bDown').hidden = !v; $('bDown').textContent = v && !v.plane ? 'Reverse' : 'Slower';
+    $('bUse').textContent = v ? 'Get out' : 'Use'; $('bJump').textContent = v ? 'Brake' : 'Jump'; $('bUp').textContent = v && v.plane ? 'Faster' : v ? 'Gas' : 'Sprint'; $('bDown').hidden = !v; $('bDown').textContent = v && !v.plane ? 'Reverse' : 'Slower'; { const seat = me.mode === 'seat', sat = seat || me.mode === 'bench'; $('bUp').hidden = sat; $('stick').hidden = seat; $('bJump').hidden = me.mode === 'bench'; if (seat) $('bJump').textContent = 'View'; }
   }
   let tick = 0;
   function hud(dt) {
@@ -353,7 +353,7 @@
   const pad = $('stick'), knob = pad.firstElementChild, move = e => { const b = pad.getBoundingClientRect(); let x = (e.clientX - b.left) / b.width * 2 - 1, y = (e.clientY - b.top) / b.height * 2 - 1; const m = Math.max(1, Math.hypot(x, y)); stick.x = x / m; stick.y = y / m; knob.style.transform = `translate(${stick.x * 40}px,${stick.y * 40}px)`; };
   pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); move(e); }); pad.addEventListener('pointermove', e => pad.hasPointerCapture(e.pointerId) && move(e)); for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, () => { stick.x = stick.y = 0; knob.style.transform = ''; });
   for (const [id, k] of [['bUp', 'up'], ['bDown', 'down'], ['bJump', 'jump']]) { $(id).addEventListener('pointerdown', e => { $(id).setPointerCapture(e.pointerId); stick[k] = true; }); for (const n of ['pointerup', 'pointercancel']) $(id).addEventListener(n, () => { stick[k] = false; }); }
-  $('bUse').addEventListener('click', use);
+  $('bUse').addEventListener('click', use); $('bJump').addEventListener('click', () => { if (me.mode === 'seat') { Travel.swap(); labels(); } });
 
   // ---------- loop ----------
   const test = window.tern = { hold: false }; let last = 0, clock = 0, slow = 0, frames = 0;

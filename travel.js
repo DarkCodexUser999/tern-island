@@ -10,7 +10,11 @@ const Travel = (() => {
   function issue(n = nextN()) { const [no, to] = route(n); pass = { n, no, to }; card.hidden = false; drawCard(true); }
   let shown = ''; function drawCard(force) { if (!pass) { card.hidden = true; return; } const s = me.mode === 'seat' ? 'On board' : pass.n > fl.n || shut() ? `Boarding about ${env.clock(leaveIn(pass.n) - 100)}` : fl.gate === 'open' ? 'Boarding now' : fl.gate === 'last' ? 'Final call' : `Boarding about ${env.clock(leaveIn(pass.n) - 100)}`; const k = pass.no + s; if (k === shown && !force) return; shown = k; card.innerHTML = `<small>Boarding pass</small><b>${pass.no}</b><span>${pass.to}</span><i>Gate <em>1</em></i><i>Seat <em>${SEAT.no}</em></i><strong${/now|Final/.test(s) ? ' class="now"' : ''}>${s}</strong>`; card.classList.remove('in'); void card.offsetWidth; card.classList.add('in'); }
   // seconds until flight n leaves its gate, as well as can be told
-  function leaveIn(n) { const k = n - fl.n, turn = 215, round = 118 + 66 + turn, t = Airport.now; if (k <= 0) return Math.max(0, fl.leaves - t); const base = fl.phase === 'stand' ? Math.max(0, fl.leaves - t) + 95 + round : fl.phase === 'push' ? 90 + round : fl.phase === 'taxi' ? 45 + round : fl.phase === 'away' || fl.phase === 'final' ? Math.max(0, fl.lands - t) + 66 + turn : 45 + turn; return base + (k - 1) * (95 + round); }
+  function leaveIn(n) {
+    const k = n - fl.n, t = Airport.now, turn = 205, wait = 110, push = 78, taxi = 75, air = 134, roll = 66, home = turn + roll; if (k <= 0) return Math.max(0, fl.leaves - t);
+    const base = fl.phase === 'stand' ? (fl.shut ? wait / 2 : Math.max(0, fl.leaves - t) + wait) + push + taxi + air + home : fl.phase === 'push' ? push / 2 + taxi + air + home : fl.phase === 'taxi' ? taxi / 2 + air + home : fl.phase === 'in' ? roll / 2 + turn : Math.max(0, fl.lands - t) + home;
+    return base + (k - 1) * (wait + push + taxi + air + home);
+  }
 
   // ---------- things within reach ----------
   const near = (x, z, r, y = 5) => hyp(me.pos.x - x, me.pos.z - z) < r && Math.abs(me.pos.y - y) < 1.4;
@@ -28,7 +32,7 @@ const Travel = (() => {
     if (me.speed < 1.2 && me.pos.y > 4) { let best = null, bd = 1.0; for (const s of S.seats) if (!s.busy) { const d = hyp(me.pos.x - s.x, me.pos.z - s.z); if (d < bd && Math.abs(s.y - me.pos.y) < .9) { bd = d; best = s; } } if (best) return { text: pass && !shut() ? 'sit and wait for boarding' : 'sit and pass the time', do: () => sitDown(best) }; } return null;
   }
   const aboard = () => J.door > .95 && fl.phase === 'stand' && fl.gate !== 'closed' && me.pos.y > 2.9 && me.pos.x < -41.9 && Math.abs(me.pos.z - 170.1) < 1.3;
-  function use() { const o = offer(); if (!o) return me.mode !== 'foot' || !!act; o.do(); env.labels(); return true; }
+  function use() { const o = offer(); if (!o) return me.mode === 'seat' || me.mode === 'bench' || !!act; o.do(); env.labels(); return true; }
 
   // ---------- sitting about: time passes faster ----------
   function sitDown(s) { s.busy = { player: true }; me.bench = s; me.mode = 'bench'; me.speed = me.spin = 0; me.pos.set(s.x, s.y, s.z); me.yaw = s.yaw; hero.pos.copy(me.pos); hero.yaw = s.yaw; hero.speed = 0; hero.lean = hero.bank = hero.squat = 0; hero.blend = .6; hero.seat = .46; hero.pose = pick(['sit', 'sitPhone']); env.say('Time passes faster while you sit.', 3); }

@@ -68,7 +68,7 @@ const Flow = (() => {
   function* pose(p, name, s) { p.b.pose = name; yield* wait(s); p.b.pose = p.calm; }
   function* trail(p, pts, { fast = 1, near: r = .45, stop = true } = {}) { for (let i = 0; i < pts.length; i++) { const last = i === pts.length - 1; let t = 0, best = 1e9; for (;;) { const d = steer(p, pts[i][0], pts[i][1], last && stop, fast); if (d < (last ? stop ? .07 : .3 : r)) break; if (d < best - .03) { best = d; t = 0; } else if ((t += dt) > (last ? 1.6 : 4)) { if (d > 1) p.pos.set(pts[i][0], p.pos.y, pts[i][1]); break; } yield; } } }
   let planned = 0;
-  function* go(p, x, z, o = {}) { while (planned >= 2) yield; planned++; const pts = route(p.lv, p.pos.x, p.pos.z, x, z); if (!pts) { p.lost = [p.pos.x, p.pos.z, x, z, p.lv]; Flow.lost++; p.pos.x = x; p.pos.z = z; return; } yield* trail(p, pts, o); if (o.yaw !== undefined) yield* face(p, o.yaw); }
+  function* go(p, x, z, o = {}) { while (planned >= 2) yield; planned++; const pts = route(p.lv, p.pos.x, p.pos.z, x, z); if (!pts) { p.lost = [p.pos.x, p.pos.z, x, z, p.lv]; Flow.lost++; misses.push(p.lost); if (misses.length > 40) misses.shift(); p.pos.x = x; p.pos.z = z; return; } yield* trail(p, pts, o); if (o.yaw !== undefined) yield* face(p, o.yaw); }
   function* sit(p, s, secs, how) { const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw); s.busy = p; p.seat = s; yield* go(p, s.x + fx * .62, s.z + fz * .62); yield* face(p, s.yaw); const b = p.b, y0 = p.pos.y, y1 = s.y ?? y0; b.speed = 0; b.blend = .7; b.pose = how || pick(['sit', 'sitPhone', 'sitPhone', 'sitTalk', 'sit']); b.seat = s.h ?? .46; const x0 = p.pos.x, z0 = p.pos.z; for (let t = 0; t < 1; t = Math.min(1, t + dt / .7)) { p.pos.set(lerp(x0, s.x, t), lerp(y0, y1, t), lerp(z0, s.z, t)); yield; } b.yaw = s.yaw; b.blend = .32; yield* typeof secs === 'function' ? until(secs) : wait(secs); yield* rise(p); }
   function* rise(p) { const s = p.seat, b = p.b; if (!s) return; b.blend = .7; b.pose = 'stand'; const x0 = p.pos.x, z0 = p.pos.z; for (let t = 0; t < 1; t = Math.min(1, t + dt / .7)) { p.pos.x = lerp(x0, s.x + Math.sin(s.yaw) * .62, t); p.pos.z = lerp(z0, s.z + Math.cos(s.yaw) * .62, t); yield; } b.blend = .32; s.busy = null; p.seat = null; }
   // put someone straight into a seat
@@ -140,6 +140,7 @@ const Flow = (() => {
   let near = [];
   function tick(d, player) { dt = d; now += d; planned = 0; me = player; near = player ? [...people, player] : people; for (const p of [...people]) { if (p.script && !p.gone && p.script.next().done) p.script = null; else if (!p.script && !p.gone && p.b.speed) halt(p); } for (let i = people.length - 1; i >= 0; i--) if (people[i].gone) people.splice(i, 1); }
   function make(scene) { shapes(scene); paint(); }
-  const api = { make, tick, luggage, people, bags, person, gone, route, clear, tax, shun, cell, NX, NZ, X0, Z0, U, open, steer, halt, wait, until, face, toward, pose, trail, go, sit, rise, seated, ride, line, queue, bag, drop, stand, lay, take, load, glide, KINDS, wrap, ease, pick, rand, lost: 0, get dt() { return dt; }, get now() { return now; } };
+  const misses = []; // the last few walks that found no way through, for testing
+  const api = { misses, make, tick, luggage, people, bags, person, gone, route, clear, tax, shun, cell, NX, NZ, X0, Z0, U, open, steer, halt, wait, until, face, toward, pose, trail, go, sit, rise, seated, ride, line, queue, bag, drop, stand, lay, take, load, glide, KINDS, wrap, ease, pick, rand, lost: 0, get dt() { return dt; }, get now() { return now; } };
   return api;
 })();

@@ -109,13 +109,13 @@ const Airport = (() => {
     const B = A.loader.boom, low = -3.75, up = 5.2, hold = fl.hold, L = [165.22]; let g;
     if (!first) {
       const a = run(drive(A.loader, LINES.loader.len, { l: LINES.loader, top: 3 })); yield* haul(STOP.hold, 0); yield* all(a); yield* lift(1); yield* holdDoor(1); A.loader.way(false);
-      const n = hold.length, per = Math.ceil(n / 3); let sent = 0, gap = 0; const feed = run((function* () { while (sent < n) { if ((gap -= dt) <= 0) { gap = 1.7; g = hold[sent++]; g.on = true; load(g, B, 0, .02, up, 0); g.was = null; boom.push(g); } yield; } })());
+      const n = hold.length, per = Math.ceil(n / 3); let sent = 0, gap = 0; const feed = run((function* () { while (sent < n) { if ((gap -= dt) <= 0) { gap = 1.35; g = hold[sent++]; g.on = true; load(g, B, 0, .02, up, 0); g.was = null; boom.push(g); } yield; } })());
       yield* carts(STOP.hold, function* (c, i) { const quota = i === 2 ? n - per * 2 : per; let got = 0; yield* pair(['ann', 'ben'], [-56.55, 165.22], .8, [-55.2, 165.22], [-58.2, 165.22], () => { const b = boom[0]; if (!b || b.l.c.z > low + .1 || got >= quota) return null; got++; return boom.shift(); }, b => { load(b, c.g, ...slot(c.bags.length), 0); c.bags.push(b); }, () => got >= quota); });
       hold.length = 0; run(rest('ann')); run(rest('ben'));
       yield* carts(STOP.feed, function* (c) { yield* pair(['cal', 'dev'], [-26, 212.45, 1], .72, [-26, 210.9], [-26, 213.6], () => c.bags.pop(), b => { b.s = 0; b.held = false; glide(b); onFeed.push(b); layFeed(b); }, () => !c.bags.length); });
     } else { A.tractor.s = STOP.pier + GAP[0]; train(A.tractor, LINES.bags); yield* wait(8); }
     // the outbound bags waiting on the pier
-    const n = Math.min(18, pier.filter(b => b.z < 220).length), per = Math.ceil(n / 3); let left = n;
+    const n = Math.min(12, pier.filter(b => b.z < 220).length), per = Math.ceil(n / 3); let left = n;
     yield* carts(STOP.pier, function* (c) { let got = 0; const quota = Math.min(per, left); yield* pair(['cal', 'dev'], [-42, 212.45, 1], .72, [-42, 213.8], [-42, 210.9], () => { const b = pier[0]; if (got >= quota || !b || b.z > 214.1) return null; got++; left--; return pier.shift(); }, b => { load(b, c.g, ...slot(c.bags.length), 0); c.bags.push(b); }, () => got >= quota); });
     if (first) yield* wait(4); A.loader.way(true);
     yield* carts(STOP.hold, function* (c) { yield* pair(['ann', 'ben'], [-56.55, 165.22], .8, [-58.2, 165.22], [-55.2, 165.22], () => boom.some(b => b.l.c.z < low + .75) ? null : c.bags.pop(), b => { load(b, B, 0, .02, low, 0); b.up = true; boom.push(b); }, () => !c.bags.length); });
@@ -214,7 +214,7 @@ const Airport = (() => {
   }
   function* departing(p, from = 0) {
     if (from < 1) { const d = least(DOORS, d => Math.abs(d[0] - p.pos.x)); yield* go(p, d[0] + rand(-1.5, 1.5), 267.4, { stop: false }); } if (from < 2) yield* checkIn(p); if (from < 3) yield* security(p); if (from < 4 && Math.random() < .4) yield* browse(p);
-    if (p.away) { const arm = pick(Terminal.arms), s = chairs(s => s.arm === arm.k) || chairs(s => s.area === '' && s.x > 0); if (s) yield* sit(p, s, rand(40, 160)); yield* go(p, ...arm.at(0, arm.len - 3)); yield* until(() => unseen(p.pos.x, p.pos.y, p.pos.z), 90); gone(p); return; }
+    if (p.away) { const arm = pick(Terminal.arms), s = chairs(s => s.arm === arm.k) || chairs(s => s.area === '' && s.x > 0); if (s) yield* sit(p, s, rand(40, 160)); yield* go(p, ...arm.at(arm.len - 4, 0)); yield* until(() => unseen(p.pos.x, p.pos.y, p.pos.z), 90); gone(p); return; }
     for (;;) { if (fl.gate === 'closed' || !fl.off) { const s = p.seat || chairs(nearGate) || chairs(s => s.area === ''); if (s && !p.seat) yield* sit(p, s, () => fl.gate !== 'closed' && fl.off && (p.hurry ??= rand(0, 26), (p.hurry -= dt) < 0)); else yield* until(() => fl.gate !== 'closed' && fl.off); if (p.seat) yield* rise(p); } p.missed = false; yield* board(p); if (p.gone) return; p.hurry = undefined; if (!fl.list.includes(p)) fl.list.push(p); yield; }
   }
   function book1(from, x, z, o = {}) { const p = traveller(x, z, 5, o); p.heavy = o.heavy ?? Math.random() < .56; if (from < 2 && p.heavy) give(p, pick([1, 1, 1, 2 - 1])); else if (!p.heavy && Math.random() < .72 && from < 4) give(p, 0); if (!p.away) fl.list.push(p); p.script = departing(p, from); return p; }

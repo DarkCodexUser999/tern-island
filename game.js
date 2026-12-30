@@ -376,7 +376,7 @@
     for (const p of folk) stroll(p, dt); Airport.tick(dt, playing);
     for (const s of W.spin) s.o.rotation[s.axis] += s.speed * dt; W.sock.rotation.set(-.12 + Math.sin(clock * 1.7) * .08, 1.2 + Math.sin(clock * .4) * .3, 0, 'YXZ');
     flare.visible = clock % 1.6 < .8; puffs(dt); Look.uni.time.value = clock;
-    { const c = me.car, u = Look.uni; u.beam.value = c ? 1 : 0; if (c) { const f = c.spec.len + (c.plane ? 1.5 : .7); u.head.value.set(c.pos.x + Math.sin(c.yaw) * f, c.pos.y + (c.plane ? 1.6 : .75), c.pos.z + Math.cos(c.yaw) * f); u.aim.value.set(Math.sin(c.yaw), -.07 + Math.sin(c.pitch), Math.cos(c.yaw)).normalize(); } }
+    { const c = me.car, u = Look.uni; u.beam.value = c ? 1 : 0; if (me.mode === 'seat' && !Travel.view) { const j = Airport.jet; u.beam.value = .55; u.head.value.set(j.pos.x + Math.sin(j.yaw) * 5, j.pos.y + 29, j.pos.z + Math.cos(j.yaw) * 5); u.aim.value.set(0, -1, 0); } if (c) { const f = c.spec.len + (c.plane ? 1.5 : .7); u.head.value.set(c.pos.x + Math.sin(c.yaw) * f, c.pos.y + (c.plane ? 1.6 : .75), c.pos.z + Math.cos(c.yaw) * f); u.aim.value.set(Math.sin(c.yaw), -.07 + Math.sin(c.pitch), Math.cos(c.yaw)).normalize(); } }
   }
   function frame(t) {
     requestAnimationFrame(frame); const real = Math.min(.25, (t - last) / 1000 || .016); last = t; const dt = test.hold ? 0 : Math.min(.05, real);

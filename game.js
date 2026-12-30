@@ -30,7 +30,7 @@
   W.build(scene);
   const maskTex = new T.CanvasTexture(W.drawMask(1600)); maskTex.flipY = false; maskTex.generateMipmaps = false; maskTex.minFilter = T.LinearFilter;
   const grass = Look.makeGrass(hu, maskTex); scene.add(grass);
-  pic = Look.picture(R, scene, cam, [sky, grass, W.world.glass, sea, ...W.world.leaves]); pic.size(ratio);
+  pic = Look.picture(R, scene, cam, [sky, grass, W.world.glass, sea, ...W.world.leaves, ...W.world.hide]); pic.size(ratio);
 
   let hour = 15.4;
   function light(focus) {
@@ -47,9 +47,9 @@
 
   // ---------- vehicle objects ----------
   const vehicles = [], blur = new T.MeshStandardMaterial({ color: '#22262a', transparent: true, opacity: .2, side: T.DoubleSide, depthWrite: false, roughness: .4 });
-  function vehicle(kind, x, z, yaw, paint) {
+  function vehicle(kind, x, z, yaw, paint, y = 1) {
     const plane = PLANES[kind], spec = plane || CARS[kind], colour = paint || spec.paint || paints[Math.floor(Math.random() * paints.length)], g = Models.build(spec, colour);
-    const v = { kind, spec, plane: !!plane, g, pos: new T.Vector3(x, W.floor(x, z, 1), z), yaw, pitch: 0, roll: 0, v: 0, slip: 0, vy: 0, steer: 0, throttle: 0, air: false, wheels: [], props: [], home: { x, z, yaw }, r: spec.r || spec.half, idle: 0 };
+    const v = { kind, spec, plane: !!plane, g, pos: new T.Vector3(x, W.floor(x, z, y), z), yaw, pitch: 0, roll: 0, v: 0, slip: 0, vy: 0, steer: 0, throttle: 0, air: false, wheels: [], props: [], home: { x, y, z, yaw }, r: spec.r || spec.half, idle: 0 };
     const wheel = (px, pz, r, front) => { const h = new T.Group(), o = Models.wheel(r, plane ? r * .55 : spec.len > 2.5 ? .32 : .22); h.add(o); h.position.set(px, r, pz); g.add(h); v.wheels.push({ h, o, r, front }); };
     if (plane) spec.gear.forEach(([px, pz, r]) => wheel(px, pz, r, kind === 'albatross' ? pz > 0 : px === 0)); else spec.wheels.forEach(([px, pz], i) => { wheel(px, pz, spec.wr, i === 0); wheel(-px, pz, spec.wr, i === 0); });
     if (plane) spec.props.forEach(([px, py, pz, r]) => { const q = new Mesher().cyl(0, -.2, .05, .03, .19, .45, '#8d9498', 14, Math.PI / 2); for (let i = 0; i < 3; i++) { const a = i * 2.094; q.box(Math.sin(a) * r * .55, Math.cos(a) * r * .55 - r * .45, 0, .13, r * .9, .035, DARK, 0, 0, -a); } const p = q.mesh(mats.trim), disc = new T.Mesh(new T.CircleGeometry(r, 40), blur); disc.position.z = .02; p.add(disc); p.disc = disc; p.position.set(px, py, pz); g.add(p); v.props.push(p); });
@@ -60,12 +60,12 @@
     for (const w of v.wheels) { if (!v.air) w.o.rotation.x += v.v * dt / w.r; if (w.front) w.h.rotation.y = v.steer * .45; }
     for (const p of v.props) p.disc.visible = v.throttle > .15, p.rotation.z += (v.throttle > .02 ? 14 + v.throttle * 34 : v.v * .3) * dt;
   }
-  function goHome(v) { v.pos.set(v.home.x, W.floor(v.home.x, v.home.z, 1), v.home.z); v.yaw = v.home.yaw; v.pitch = v.roll = v.v = v.slip = v.vy = v.throttle = v.steer = 0; v.air = false; v.lost = 0; sync(v, 0); }
+  function goHome(v) { v.pos.set(v.home.x, W.floor(v.home.x, v.home.z, v.home.y), v.home.z); v.yaw = v.home.yaw; v.pitch = v.roll = v.v = v.slip = v.vy = v.throttle = v.steer = 0; v.air = false; v.lost = 0; sync(v, 0); }
 
-  W.parking.forEach(p => vehicle(p.kind, p.x, p.z, p.yaw));
+  W.parking.forEach(p => vehicle(p.kind, p.x, p.z, p.yaw, 0, p.y || 1));
   vehicle('sandpiper', -330, 208, Math.PI, '#8f2417'); vehicle('sandpiper', -262, 160, Math.PI, '#1d4a5c');
-  vehicle('heron', -190, 158, Math.PI, '#1f4a55'); vehicle('sandpiper', 95, 154, Math.PI, '#b98a1e');
-  vehicle('albatross', -45, 158, Math.PI, '#8f2a1b'); vehicle('albatross', 45, 158, Math.PI, '#1d4650');
+  vehicle('heron', -190, 158, Math.PI, '#1f4a55'); vehicle('sandpiper', 150, 154, Math.PI, '#b98a1e');
+  vehicle('albatross', -135, 158, Math.PI, '#8f2a1b'); vehicle('albatross', 45, 158, Math.PI, '#1d4650');
 
   // ---------- traffic ----------
   const traffic = [];
@@ -79,7 +79,7 @@
     const q = v.ai, A = W.nodes[q.a], B = W.nodes[q.b], dx = B.x - A.x, dz = B.z - A.z, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len;
     // the lane is on the right-hand side of travel
     const tx = A.x + ux * q.s - uz * 2.8, tz = A.z + uz * q.s + ux * 2.8;
-    if (snap) { v.pos.set(tx, W.floor(tx, tz), tz); v.yaw = Math.atan2(ux, uz); return sync(v, 0); }
+    if (snap) { v.pos.set(tx, W.floor(tx, tz, A.up || B.up ? 5 : .3), tz); v.yaw = Math.atan2(ux, uz); return sync(v, 0); }
     let clear = true; const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
     const blocks = (p, r, other) => { const ox = p.x - v.pos.x, oz = p.z - v.pos.z, f = ox * fx + oz * fz, s = Math.abs(ox * fz - oz * fx); if (f > 0 && f < 9 + v.v * .7 + r && s < 1.5 + r && Math.abs(p.y - v.pos.y) < 4 && !(other && other.ai && q.bold > 0)) clear = false; };
     if (me.mode === 'foot') blocks(me.pos, .5);
@@ -112,7 +112,6 @@
     const bx = i % 5, bz = i % 3, x0 = W.xs[bx] + 9.2, x1 = W.xs[bx + 1] - 9.2, z0 = W.zs[bz] + 9.2, z1 = W.zs[bz + 1] - 9.2, loop = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
     if (i % 2) loop.reverse(); const k = i % 4, t = Math.random(), a = loop[k], b = loop[(k + 1) % 4]; local(lerp(a[0], b[0], t), lerp(a[1], b[1], t), loop).i = (k + 1) % 4;
   }
-  for (let i = 0; i < 12; i++) { const spots = [...Array(5)].map(() => [rand(-66, 66), rand(221, 227)]); if (i % 3 === 0) spots.push([-40 + 40 * (i / 3 % 3), 236], [-40 + 40 * (i / 3 % 3), 249], [-40 + 40 * (i / 3 % 3), 236]); local(spots[0][0], spots[0][1], spots); }
   function stroll(p, dt) {
     const b = p.b, near = Math.hypot(p.pos.x - cam.position.x, p.pos.z - cam.position.z) < 150; b.on = near;
     const t = p.path[p.i], dx = t[0] - p.pos.x, dz = t[1] - p.pos.z, d = Math.hypot(dx, dz); let sp = p.pace, face = Math.atan2(dx, dz), quick = 3.2;
@@ -137,8 +136,8 @@
   function puffs(dt) { parts.forEach((q, i) => { q.life -= dt; q.v.y -= 3 * dt; q.p.addScaledVector(q.v, dt); po.position.copy(q.p); po.scale.setScalar(q.life > 0 ? q.s * Math.sin(Math.PI * clamp(q.life / q.max, 0, 1)) : 0); po.updateMatrix(); dust.setMatrixAt(i, po.matrix); }); dust.instanceMatrix.needsUpdate = true; }
 
   // ---------- player ----------
-  const me = { mode: 'foot', pos: new T.Vector3(0, .1, 235), vy: 0, yaw: Math.PI, speed: 0, spin: 0, car: null, ground: true, chute: false, swim: false, amble: false, wind: 0, land: 0, aloft: 0, hits: 0 };
-  const hero = Crowd.add({ fem: false, cut: 'short', hair: '#14100e', skin: '#b57d57', face: [0, .15, .2], beard: true, glasses: false, wear: 'bomber', top: '#4a2f1f', shirt: '#2b2d31', legs: '#26313f', shorts: false, shoes: '#3a2a20', sole: 'shoe', wool: '#8a6a26', pack: '#3c3a30', h: 1, w: .25 }, 0, .1, 235, Math.PI);
+  const me = { mode: 'foot', pos: new T.Vector3(0, 5, 266), vy: 0, yaw: Math.PI, speed: 0, spin: 0, car: null, ground: true, chute: false, swim: false, amble: false, wind: 0, land: 0, aloft: 0, hits: 0 };
+  const hero = Crowd.add({ fem: false, cut: 'short', hair: '#14100e', skin: '#b57d57', face: [0, .15, .2], beard: true, glasses: false, wear: 'bomber', top: '#4a2f1f', shirt: '#2b2d31', legs: '#26313f', shorts: false, shoes: '#3a2a20', sole: 'shoe', wool: '#8a6a26', pack: '#3c3a30', h: 1, w: .25 }, 0, 5, 266, Math.PI);
   hero.ground = (x, z) => W.floor(x, z, me.pos.y);
   const canopy = new T.Group(); { const m = new Mesher(); for (let i = 0; i < 9; i++) { const a = (i - 4) * .22; m.box(Math.sin(a) * 6.4, 1 + Math.cos(a) * 6.4, 0, 1.46, .16, 2.4, i % 2 ? '#d2cec2' : '#a33a24', 0, 0, -a); } for (const s of [-1, 1]) for (const k of [2, 4.6]) { const L = Math.hypot(k, 5.4); m.box(s * k / 2, 4.6 - L / 2, 0, .03, L, .03, DARK, 0, 0, -s * Math.atan2(k, 5.4)); } canopy.add(m.mesh(mats.solid)); } canopy.visible = false; scene.add(canopy);
 
@@ -282,7 +281,7 @@
   function thump(k = 1) { if (!ac || muted) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(35, t + .25); g.gain.setValueAtTime(.7 * k, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(master); o.start(); o.stop(t + .4); }
   // a shoe on the floor: a dull knock with a little grit, softer on grass
   function footfall(k) {
-    if (!ac || muted) return; const t = ac.currentTime, soft = me.pos.y > W.terrain(me.pos.x, me.pos.z) - .02 && W.floor(me.pos.x, me.pos.z, me.pos.y) <= W.terrain(me.pos.x, me.pos.z) + .01 && !W.indoors(me.pos.x, me.pos.z);
+    if (!ac || muted) return; const t = ac.currentTime, soft = me.pos.y > W.terrain(me.pos.x, me.pos.z) - .02 && W.floor(me.pos.x, me.pos.z, me.pos.y) <= W.terrain(me.pos.x, me.pos.z) + .01 && !W.indoors(me.pos.x, me.pos.z, me.pos.y);
     for (const [type, freq, q, gain, len] of soft ? [['lowpass', 300, .7, .8, .09], ['bandpass', 2400, .6, .14, .12]] : [['lowpass', 210, 1, 1.1, .07], ['bandpass', 1500, 1.1, .3, .045]]) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = hiss; n.playbackRate.value = rand(.88, 1.14); f.type = type; f.frequency.value = freq * rand(.9, 1.1); f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(k * gain, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + len); n.connect(f).connect(g).connect(master); n.start(t, Math.random() * .7, len + .03); }
   }
   function hum() { if (!ac) return; const v = me.car, t = ac.currentTime; master.gain.setTargetAtTime(muted ? 0 : .5, t, .05); const rev = v ? v.plane ? 48 + v.throttle * 72 : 42 + (Math.abs(v.v) % 14) * 4 + Math.abs(v.v) * 1.1 : 40; eng.forEach(o => o.frequency.setTargetAtTime(rev * o.m, t, .08)); engG.gain.setTargetAtTime(v ? v.plane ? .06 + v.throttle * .16 : .1 : 0, t, .12); windG.gain.setTargetAtTime(.14 + (v ? Math.min(.7, Math.abs(v.v) / 90) : 0) + (me.chute ? .3 : 0), t, .2); }
@@ -382,7 +381,7 @@
     step(dt);
     if (playing) { camera(dt); hud(dt); hum(); if (test.shot) test.shot(); }
     else { const a = 2.35 + Math.sin(clock * .05) * .35, r = cam.aspect < .9 ? 150 : 118; cam.position.set(-20 + Math.cos(a) * r * .72, 7.5, 150 - Math.sin(a) * r * .62); cam.lookAt(-18, 9, 172); }
-    Crowd.draw(cam, dt); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Crowd.draw(cam, dt); Terminal.draw(cam, quality); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
     // ease the resolution down on slower machines
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }

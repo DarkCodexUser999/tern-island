@@ -53,18 +53,40 @@ const Look = (() => {
 
   // ---------- materials ----------
   // Textures are laid on by position, so any shape gets correctly sized grain with no unwrapping.
-  const uni = { bones: { value: null }, night: { value: 0 }, time: { value: 0 }, head: { value: new T.Vector3() }, aim: { value: new T.Vector3(0, 0, 1) }, beam: { value: 0 } };
+  const uni = { bones: { value: null }, night: { value: 0 }, time: { value: 0 }, head: { value: new T.Vector3() }, aim: { value: new T.Vector3(0, 0, 1) }, beam: { value: 0 }, v1: { value: 0 } };
   // apron floodlights, street lamps and the headlights of the car in use, worked out per pixel after dark
-  const LAMPS = `uniform vec3 uHead,uAim;uniform float uBeam;varying vec3 vG,vNG;
+  const LAMPS = `uniform vec3 uHead,uAim,uLow,uSun;uniform float uBeam,uGain;varying vec3 vG,vNG;
     float one(vec3 l,vec3 p,vec3 n,float k){vec3 d=l-p;float r2=dot(d,d)+.3;return k/r2*(max(dot(n,d)/sqrt(r2),0.)*.9+.1);}
-    vec3 lamps(vec3 p,vec3 n){float a=0.;float m[7];m[0]=-370.;m[1]=-215.;m[2]=-95.;m[3]=0.;m[4]=110.;m[5]=215.;m[6]=325.;
+    vec3 lamps(vec3 p,vec3 n){float a=0.;float m[7];m[0]=-370.;m[1]=-215.;m[2]=-128.;m[3]=0.;m[4]=130.;m[5]=215.;m[6]=325.;
       if(abs(p.z-150.)<190.)for(int i=0;i<7;i++)a+=one(vec3(m[i],18.6,187.),p,n,900.);
       float b=0.;if(p.z>300.&&p.z<700.&&abs(p.x)<350.){float x1=-295.4+120.*clamp(floor((p.x+295.4)/120.+.5),0.,5.),z1=390.+100.*clamp(floor((p.z-390.)/100.+.5),0.,2.);b+=one(vec3(x1,6.1,z1),p,n,85.);
         float x2=-240.+120.*clamp(floor((p.x+240.)/120.+.5),0.,4.),k=clamp(floor((p.z-340.)/100.+.5),0.,3.);b+=one(vec3(x2,6.1,340.+100.*k+(k<.5?-4.6:4.6)),p,n,85.);}
       vec3 d=p-uHead;float r=length(d)+.01,c=dot(d/r,uAim);float h=uBeam*smoothstep(.80,.97,c)*min(520./(r*r+30.),3.)*(max(dot(n,-d/r),0.)*.8+.2);
       return a*vec3(1.,.93,.80)+b*vec3(1.,.72,.42)+h*vec3(1.,.95,.86);}
-    vec3 hall(vec3 p,vec3 n){if(abs(p.x)>74.6||abs(p.z-222.)>21.6||p.y>16.)return vec3(0.);
-      float row=min(abs(p.z-212.),min(abs(p.z-222.),abs(p.z-232.)))/5.;return vec3(1.,.955,.885)*(.235+.13*n.y+.05*(1.-row)*max(n.y,0.))*(1.+uNight*.75);}`;
+    // the terminal: how much sky each spot sees, where sun gets past the roof, and the light inside
+    float inArm(vec3 p){float x=abs(p.x);vec2 q=vec2(x-69.75,205.25-p.z),s=vec2(x-74.,p.z-219.5);float a=(q.x+q.y)*.7071,c=abs(q.x-q.y)*.7071,b=(s.x+s.y)*.7071,d=abs(s.x-s.y)*.7071;
+      return max(step(0.,a)*step(a,46.3)*step(c,6.15),step(0.,s.x)*step(b,50.3)*step(d,6.15));}
+    float band(float v,float h,float w){return 1.-smoothstep(h-w,h+w,abs(v));}
+    float slat(float v,float k){float L=min(1.4*abs(k)/2.4+.05,1.),m=fract((v+min(1.4*k,0.))/2.4);return 1.-smoothstep(1.-L-.03,1.-L+.03,m)*step(m,.999);}
+    float roofSun(vec3 p,float far){
+      if(p.y>18.3||p.z<150.||p.z>330.||abs(p.x)>150.)return 1.;
+      vec2 k=uSun.xz/max(uSun.y,.06);if(p.y<4.7){vec2 g=p.xz+k*(4.7-p.y);if(abs(g.x)<74.&&g.y>201.&&g.y<292.)return 0.;}
+      if(far>60.&&p.y<9.6&&inArm(p)>.5&&inArm(vec3(p.xz+k*(9.7-p.y),0.).xzy)>.5)return 1.-smoothstep(60.,80.,far);
+      vec2 h=p.xz+k*(18.3-p.y);float w=.05+(18.3-p.y)*.006/max(uSun.y,.15),c=band(h.x,77.,w)*band(h.y-246.,47.,w);if(c<=0.)return 1.;
+      float s=max(band(h.x,2.,w)*band(h.y-246.,43.8,w)*slat(h.y-246.,k.y),band(min(abs(h.y-231.),abs(h.y-261.)),1.2,w)*band(h.x,74.,w)*slat(h.x,k.x));return 1.-c*(1.-s);}
+    float shelter(vec3 p){if(p.z<160.||p.z>293.||abs(p.x)>118.||p.y>19.)return 1.;float x=abs(p.x);
+      if(x<76.&&p.z>200.)return p.y<4.6?(p.z<269.?.10:mix(.12,.6,smoothstep(274.,293.,p.z))):p.z<269.?.42:mix(.42,.9,smoothstep(270.,293.,p.z));
+      return p.y>4.6&&p.y<9.9&&inArm(p)>.5?.42:1.;}
+    vec3 hall(vec3 p,vec3 n){
+      if(p.z<160.||p.z>294.||abs(p.x)>118.||p.y>20.2)return vec3(0.);
+      float x=abs(p.x),up=max(-n.y,0.);vec3 day=mix(vec3(dot(uLow,vec3(.35,.45,.2)))*vec3(1.04,1.,.94),uLow,.25)*uGain*(1.-uNight*.75),warm=vec3(1.,.91,.79)*(1.+uNight*1.1);
+      if(x<77.&&p.z>199.){
+        if(p.y<4.6){if(p.z>269.)return warm*(.07+.04*n.y+.05*up)+day*.12*smoothstep(274.,294.,p.z);
+          float r=abs(fract(p.z/6.)-.5)*2.;return warm*(.24+.10*n.y+.07*max(n.y,0.)*(1.-r)+.12*up);}
+        float s1=x/5.,s2=min(abs(p.z-231.),abs(p.z-261.))/5.,sl=(1./(1.+s1*s1)+1./(1.+s2*s2))*(.35+.65*max(n.y,0.));
+        float nw=exp(-max(p.z-201.,0.)*.10)*max(.25-n.z*.75,0.),sw=exp(-abs(269.-p.z)*.10)*max(.25+n.z*.75,0.),in1=1.-smoothstep(268.5,269.5,p.z);
+        return day*(.12+.19*sl*in1+.32*nw+.24*sw+.46*up)+warm*(.12*in1+.03+.06*n.y*in1+.26*up);}
+      return p.y>4.6&&p.y<9.9&&inArm(p)>.5?day*(.22+.10*n.y+.40*up)+warm*(.13+.05*n.y+.24*up):vec3(0.);}`;
   const BONES = `attribute vec4 aBone,aWeight,aWho;attribute vec3 aTint,aMorph,mA,mB,mC;attribute float aFat;uniform sampler2D uBones;
     mat4 boneAt(float i){int x=int(i+.5)*3,y=int(aWho.x+.5);vec4 a=texelFetch(uBones,ivec2(x,y),0),b=texelFetch(uBones,ivec2(x+1,y),0),c=texelFetch(uBones,ivec2(x+2,y),0);return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);}
     mat4 bend(){if(aWeight.x<=0.)return mat4(1.);mat4 m=boneAt(aBone.x)*aWeight.x;if(aWeight.y>0.)m+=boneAt(aBone.y)*aWeight.y;if(aWeight.z>0.)m+=boneAt(aBone.z)*aWeight.z;if(aWeight.w>0.)m+=boneAt(aBone.w)*aWeight.w;return m;}`;
@@ -84,7 +106,7 @@ const Look = (() => {
   }
   function wire(m, o) {
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { sMap: { value: o.tex.map }, sNor: { value: o.tex.nor }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, ...(o.uniforms || {}) });
+      Object.assign(s.uniforms, { sMap: { value: o.tex.map }, sNor: { value: o.tex.nor }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, uLow: U.low, uGain: U.gain, uSun: U.dir, ...(o.uniforms || {}) });
       if (o.skin) { bendy(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor*=aTint;vWho=aWho;'); }
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;`)
         .replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -110,6 +132,8 @@ const Look = (() => {
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(roughness+(.5-sm.a)*${(o.rv ?? .15).toFixed(3)}+rAdd,.03,1.);`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=clamp(metalness+mAdd,0.,1.);')
         .replace('#include <normal_fragment_maps>', `normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+          float sh1=shelter(vG),rs1=roofSun(vG,length(vViewPosition));reflectedLight.directDiffuse*=rs1;reflectedLight.directSpecular*=rs1;reflectedLight.indirectDiffuse*=sh1;reflectedLight.indirectSpecular*=mix(1.,sh1,.7);`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG));if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;');
     };
     m.customProgramCacheKey = () => o.id; return m;
@@ -163,10 +187,21 @@ const Look = (() => {
     wood: surf({ id: 'wood', tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
     // conveyor rubber: ribs travel along the strip, whose second texture coordinate is in metres
     belt: surf({ id: 'belt', tex: tex.cloth, scale: 3, rough: .7, bump: .3, tint: .5, extra: 'float rb=abs(fract((vW.y-uTime*.8)*2.5)-.5);float rw=fwidth(vW.y*2.5);diffuseColor.rgb*=1.+1.6*smoothstep(.47-rw,.49,rb)*(1.-smoothstep(.2,.7,rw));' }),
+    satin: surf({ id: 'satin', tex: tex.plaster, scale: 1, rough: .34, metal: .85, bump: .015, tint: .15, macro: .05, rv: .1 }),
+    // ceiling coffers: the first spare number is how much a face glows, the second how that changes after dark
+    coffer: surf({ id: 'coffer', tex: tex.plaster, scale: .5, rough: .6, bump: .05, tint: .2, macro: .05, extra: 'glowAdd=vColor.rgb*vW.x*max(0.,1.+uNight*vW.y);' }),
+    // the same pattern painted on, for columns too far away to need real recesses
+    cofferFar: surf({ id: 'cofferFar', tex: tex.plaster, scale: .5, rough: .6, bump: .05, tint: .2, macro: .05, extra: `
+      vec2 e=abs(fract(vW+.5)-.5)*2.,fw=fwidth(vW)*2.;float w=max(fw.x,fw.y),m=max(e.x,e.y),op=mix(1.-smoothstep(.74-w,.74+w,m),.55,smoothstep(.5,1.4,w));
+      diffuseColor.rgb*=1.-op*mix(.40,.30,smoothstep(.2,1.,w));glowAdd=vColor.rgb*op*(.05+uNight*.34);
+      float ln=(1.-smoothstep(.15,.17+w,length(e)))*(1.-smoothstep(.18,.5,w)),li=hh(floor(vW+.5));glowAdd+=ln*(li<.2?vec3(.05,.55,.50):li<.4?vec3(.06,.22,.75):li<.6?vec3(.15,.60,.22):li<.8?vec3(.95,.60,.10):vec3(.70,.15,.50))*.8;` }),
     strip: new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(2.1, 2.1, 2.1) }),
     rock: surf({ id: 'rock', tex: tex.rock, scale: .35, rough: .95, bump: 1.1, macro: .4 }),
     glass: new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: .3, roughness: .03, metalness: .1, envMapIntensity: 1.6, depthWrite: false, side: T.DoubleSide }),
-    lamp: new T.MeshBasicMaterial({ vertexColors: true })
+    lamp: new T.MeshBasicMaterial({ vertexColors: true }),
+    // architectural glass: nearly invisible face on, a mirror at a glancing angle
+    pane: (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: .04, metalness: 0, envMapIntensity: 1.5, depthWrite: false, side: T.DoubleSide });
+      m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float fz=pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),4.);diffuseColor.a=.035+.62*fz;outgoingLight=reflectedLight.indirectSpecular*3.2+reflectedLight.directSpecular*2.+vec3(.02,.03,.03);\n#include <opaque_fragment>'); }; return m; })()
   };
   // the same finishes for people, whose shapes are bent by their bones
   const crease = { cMap: { value: tex.crease.map }, cNor: { value: tex.crease.nor } };
@@ -211,14 +246,35 @@ const Look = (() => {
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` });
-  mats.hall = surf({ id: 'hall', tex: tex.terrazzo, scale: .55, rough: .3, rv: .05, bump: .015, macro: .1, env: .3, uniforms: { skyL: U.low, skyG: U.gain }, head: 'uniform vec3 skyL;uniform float skyG;', extra: `
-    if(an.y>.5){vec2 q=vP.xz/1.25,e=abs(fract(q)-.5);float w=fwidth(q.x)+fwidth(q.y);float j=smoothstep(.488-w*.6,.497,max(e.x,e.y))*(1.-smoothstep(.05,.4,w));diffuseColor.rgb*=(1.-.28*j)*(.965+.07*hh(floor(q)));
-      vec3 V=normalize(vG-cameraPosition),Q=vec3(V.x,max(-V.y,.004),V.z);Q.xz+=(texture2D(sMap,vP.xz*.09).a-.5)*.02;float F=.05+.62*pow(1.-clamp(Q.y,0.,1.),4.);
-      float tz=((Q.z>0.?242.8:201.2)-vG.z)/Q.z,tx=((Q.x>0.?73.6:-73.6)-vG.x)/Q.x,ty=(7.9-vG.y)/Q.y,tw=min(tx,tz);vec3 day=skyL*skyG,rc=vec3(.20,.165,.125)*(1.+uNight*.5);
-      if(ty<tw){vec2 h=vG.xz+Q.xz*ty;float bl=.12+.02*ty,sx=abs(fract((h.x+67.)/9.+.5)-.5)*9.,zz=min(abs(h.y-212.),min(abs(h.y-222.),abs(h.y-232.)));rc+=vec3(1.,.95,.86)*2.*(1.-smoothstep(1.5-bl,1.5+bl,sx))*(1.-smoothstep(.12,.16+bl*1.6,zz));}
-      else if(tz<tx){float x=vG.x+Q.x*tw,mu=smoothstep(.46,.485,abs(fract(x/5.+.3)-.5));vec3 out1=mix(vec3(.10,.12,.07)*(day+.1),day*.8,smoothstep(.0,.14,Q.y));rc=mix(out1,vec3(.22),mu);}
-      else rc=vec3(.34,.35,.34);
-      glowAdd=rc*F*(1.-.5*j);}` });
+  // polished granite: mirrors the ceiling, columns and windows, and catches the coloured glass overhead
+  mats.hall = surf({ id: 'hall', tex: tex.terrazzo, scale: .55, rough: .3, rv: .05, bump: .015, macro: .1, env: .3, uniforms: { uV1: uni.v1, uGlow: U.glow }, head: `uniform float uV1;uniform vec3 uGlow;
+    vec3 lens(vec2 h){float x=abs(h.x);if(x<2.||x>74.||h.y<202.2||h.y>289.8)return vec3(0.);
+      float cx=x<26.?14.:x<50.?38.:62.,cz=h.y<231.?216.:h.y<261.?246.:276.;if(abs(h.y-cz)>13.8)return vec3(0.);
+      vec2 d=vec2(h.x-sign(h.x)*cx,h.y-cz);float r=length(d);if(r<4.5)return vec3(0.);
+      float p=atan(d.y,d.x)/.224399,q=(log(r/11.9)+uV1)/.291719,a=floor(p+q+.5),b=floor(p-q+.5),t=(a+b)*.112200,rc=11.9*exp((a-b)*.145860-uV1);
+      float e=distance(d,rc*vec2(cos(t),sin(t)))/(rc*.1122),li=hh(vec2(a,b));
+      return (li<.2?vec3(.05,.55,.50):li<.4?vec3(.06,.22,.75):li<.6?vec3(.15,.60,.22):li<.8?vec3(.95,.60,.10):vec3(.70,.15,.50))*(1.-smoothstep(.08,.20,e))*step(.42,hh(vec2(b,a)+3.));}
+    vec3 roofPic(vec2 h,vec3 day,vec3 warm){float x=abs(h.x),z=min(abs(h.y-231.),abs(h.y-261.));float sk=max(1.-smoothstep(1.8,2.3,x),1.-smoothstep(1.,1.5,z));
+      float cx=x<26.?14.:x<50.?38.:62.,cz=h.y<231.?216.:h.y<261.?246.:276.;vec2 d=vec2(x-cx,h.y-cz);float r=length(d);
+      float p=atan(d.y,d.x)/.224399,q=log(max(r,1.)/11.9)/.291719;vec2 e=abs(fract(vec2(p+q,p-q)+.5)-.5)*2.;float w=.25+1.2/(1.+r*.3),op=1.-smoothstep(.74-w,.74+w,max(e.x,e.y));
+      return mix((day*.62+warm*.26)*(1.-.35*op)*mix(.55,1.,smoothstep(1.,6.,r)),day*1.35,sk);}`, extra: `
+    if(an.y>.5){vec2 q=vP.xz/1.2,e=abs(fract(q)-.5);float w=fwidth(q.x)+fwidth(q.y),j=smoothstep(.488-w*.6,.497,max(e.x,e.y))*(1.-smoothstep(.05,.4,w));diffuseColor.rgb*=(1.-.25*j)*(.955+.09*hh(floor(q)));
+      float X=abs(vG.x);vec3 day=mix(vec3(dot(uLow,vec3(.35,.45,.2)))*vec3(1.04,1.,.94),uLow,.4)*uGain*(1.-uNight*.8),warm=vec3(1.,.91,.79)*(1.+uNight*1.1),rc;
+      vec3 V=normalize(vG-cameraPosition),Q=vec3(V.x,max(-V.y,.004),V.z);Q.xz+=(texture2D(sMap,vP.xz*.05).a-.5)*.007;float F=.045+.60*pow(1.-clamp(Q.y,0.,1.),4.);
+      if(vG.y>4.){
+        float g=min(min(abs(X-14.),abs(X-38.)),min(abs(X-62.),min(abs(vG.z-216.),abs(vG.z-246.)))),gw=fwidth(vG.x)+fwidth(vG.z),bd=1.-smoothstep(.34-gw*.5,.34+gw*.5,g),br=(1.-smoothstep(.03,.03+gw,abs(g-.42)))*(1.-smoothstep(.03,.3,gw));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.30,.33,.37),bd);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.27,.10),br*.8);mAdd=br*.7;
+        float ty=(17.9-vG.y)/Q.y,tz=((Q.z>0.?268.8:201.2)-vG.z)/Q.z,tx=((Q.x>0.?74.:-74.)-vG.x)/Q.x,tw=min(tx,tz),tc=1e9,sd=0.;float QQ=dot(Q.xz,Q.xz);
+        for(int i=0;i<12;i++){int c=i/2;vec2 o=vec2(float(c)*24.-62.+(c>2?4.:0.),i%2==0?216.:246.)-vG.xz;float ta=dot(o,Q.xz)/QQ;vec2 m=o-Q.xz*ta;float dd=dot(m,m);if(ta>0.&&dd<1.05&&ta<tc){tc=ta;sd=sqrt(dd);}}
+        if(tc<min(ty,tw))rc=(day*.46+warm*.20)*mix(1.,.6,sd);
+        else if(ty<tw)rc=roofPic(vG.xz+Q.xz*ty,day,warm);
+        else {vec3 h=vG+Q*tw;float mu=smoothstep(.485,.495,abs(fract((tz<tx?h.x:h.z)/2.4)-.5));rc=mix(mix(vec3(.16,.16,.15)*(day+.08),day*.85,smoothstep(5.2,7.5,h.y)),vec3(.25),mu*.6);}
+        vec2 up=vG.xz+uSun.xz/max(uSun.y,.06)*(18.2-vG.y);glowAdd=lens(up)*uGlow*.62*smoothstep(.12,.45,uSun.y)*(1.-uNight)*(1.-bd*.6);
+      } else {
+        float ty=(4.25-vG.y)/Q.y;vec2 h=vG.xz+Q.xz*ty,z=abs(fract(h/vec2(5.,6.))-.5)*vec2(5.,6.);float bl=.10+.02*ty;
+        rc=warm*(vec3(.20)+2.*(1.-smoothstep(.9-bl,.9+bl,z.x))*(1.-smoothstep(.12,.16+bl*1.6,z.y)));
+      }
+      glowAdd+=rc*F*(1.-.5*j);}` });
   const sky = new T.Mesh(new T.SphereGeometry(7000, 40, 24), skyMat(false)); sky.renderOrder = -2; sky.frustumCulled = false;
   const envScene = new T.Scene(); envScene.add(new T.Mesh(new T.SphereGeometry(50, 32, 20), skyMat(true)));
   let pm, envRT, envHour = -9;
@@ -285,6 +341,9 @@ const Look = (() => {
       const twig = (x, y, a, len, w) => { g.strokeStyle = '#4a3826'; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len; g.lineTo(ex, ey); g.stroke();
         for (let i = 0; i < len / 1.7; i++) { const t = rnd(), px = x + (ex - x) * t, py = y + (ey - y) * t, s = rnd() < .5 ? 1 : -1, na = a + s * (.55 + rnd() * .5), nl = 15 + rnd() * 17; g.strokeStyle = `hsl(${88 + rnd() * 34} ${28 + rnd() * 16}% ${24 + rnd() * 19}%)`; g.lineWidth = 1.7 + rnd(); g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } };
       twig(256, 508, -Math.PI / 2, 470, 7); for (let i = 0; i < 13; i++) { const y = 480 - i * 35, l = 215 * (1 - i / 15) + 20; twig(256, y, -Math.PI / 2 + .95, l, 4); twig(256, y - 12, -Math.PI / 2 - .95, l, 4); }
+    } else if (kind === 'palm') {
+      for (let y = 500; y > 6; y -= 4.6) for (const s of [-1, 1]) { const t = 1 - y / 512, l = 246 * Math.sin(Math.PI * (.10 + t * .86)) ** .55, a = .30 + t * .75 + rnd() * .08, ex = 256 + s * Math.cos(a) * l, ey = y - Math.sin(a) * l; g.fillStyle = `hsl(${78 + rnd() * 22} ${34 + rnd() * 16}% ${20 + rnd() * 15}%)`; const nx = Math.sin(a) * 4.2 * s, ny = Math.cos(a) * 4.2; g.beginPath(); g.moveTo(256, y); g.quadraticCurveTo((256 + ex) / 2 + nx, (y + ey) / 2 + ny, ex, ey); g.quadraticCurveTo((256 + ex) / 2 - nx, (y + ey) / 2 - ny, 256, y - 3); g.fill(); }
+      g.strokeStyle = '#8a8a4a'; g.lineWidth = 7; g.beginPath(); g.moveTo(256, 512); g.lineTo(256, 20); g.stroke();
     } else for (let i = 0; i < 620; i++) { const r = Math.sqrt(rnd()) * 225, a = rnd() * 6.28, x = 256 + Math.cos(a) * r, y = 256 + Math.sin(a) * r * .9, s = 11 + rnd() * 13; g.save(); g.translate(x, y); g.rotate(rnd() * 6.28); g.fillStyle = `hsl(${74 + rnd() * 30} ${32 + rnd() * 18}% ${22 + i / 620 * 15 + rnd() * 10}%)`; g.beginPath(); g.ellipse(0, 0, s, s * .5, 0, 0, 7); g.fill(); g.strokeStyle = '#ffffff18'; g.lineWidth = 1; g.beginPath(); g.moveTo(-s, 0); g.lineTo(s, 0); g.stroke(); g.restore(); }
     // bleed colour under the cut-out edge so distant leaves do not go pale
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
@@ -296,6 +355,10 @@ const Look = (() => {
   function treeShape(kind) {
     const P = [], Nn = [], Uv = [], A = new T.Vector3(), quad = (o, dir, up, len, wid, c) => { const side = new T.Vector3().crossVectors(dir, up).normalize().multiplyScalar(wid / 2), e = o.clone().addScaledVector(dir, len), p = [o.clone().sub(side), o.clone().add(side), e.clone().add(side), e.clone().sub(side)], uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; for (const i of [0, 1, 2, 0, 2, 3]) { P.push(p[i].x, p[i].y, p[i].z); A.copy(p[i]).sub(c).normalize(); Nn.push(A.x, A.y, A.z); Uv.push(...uv[i]); } };
     if (kind === 'pine') for (let k = 0; k < 15; k++) { const t = k / 14, y = 1.5 + t * 7.4, r = 2.7 * (1 - t) ** .85 + .35, n = Math.round(9 - t * 4); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + k * 1.7 + rnd() * .4, dr = -.32 + t * .85 + (rnd() - .5) * .2, d = new T.Vector3(Math.cos(a) * Math.cos(dr), Math.sin(dr), Math.sin(a) * Math.cos(dr)); quad(new T.Vector3(0, y, 0), d, new T.Vector3(0, 1, 0), r * (.85 + rnd() * .3), r * .8, new T.Vector3(0, y - 1.1, 0)); if (i % 2) quad(new T.Vector3(0, y, 0), d, new T.Vector3(-Math.sin(a), .25, Math.cos(a)), r * .9, r * .6, new T.Vector3(0, y - 1.1, 0)); } }
+    else if (kind === 'palm') for (let k = 0; k < 17; k++) {
+      const a = k * 2.4, up = 1.25 - k / 16 * 1.55, len = 3.1 + rnd() * .5, n = 7, rib = [], out = new T.Vector3(Math.cos(a), 0, Math.sin(a)), side = new T.Vector3(-Math.sin(a), 0, Math.cos(a)); let p = new T.Vector3(.5, 6.25, 0), e = up;
+      for (let i = 0; i <= n; i++) { rib.push([p.clone(), e]); p = p.clone().addScaledVector(out, Math.cos(e) * len / n).add(new T.Vector3(0, Math.sin(e) * len / n, 0)); e -= .24 + i * .035; }
+      for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const w = .66, edge = ([q, e]) => q.clone().addScaledVector(side, s * w * .92).add(new T.Vector3(0, -w * .36, 0)), v = [rib[i][0], edge(rib[i]), edge(rib[i + 1]), rib[i + 1][0]], uv = [[.5, i / n], [.5 + s * .5, i / n], [.5 + s * .5, (i + 1) / n], [.5, (i + 1) / n]]; for (const j of [0, 1, 2, 0, 2, 3]) { P.push(v[j].x, v[j].y, v[j].z); A.set(-Math.cos(a) * Math.sin(rib[i][1]) * .5, 1, -Math.sin(a) * Math.sin(rib[i][1]) * .5).addScaledVector(side, s * .35).normalize(); Nn.push(A.x, A.y, A.z); Uv.push(...uv[j]); } } }
     else for (let i = 0; i < 84; i++) { const a = rnd() * 6.283, v = rnd() * 1.75 - .75, q = Math.sqrt(Math.max(0, 1 - v * v)), rr = .55 + rnd() * .45, c = new T.Vector3(Math.cos(a) * q * 2.5 * rr, 4.6 + v * 1.8 * rr, Math.sin(a) * q * 2.5 * rr), d = new T.Vector3(rnd() - .5, rnd() - .2, rnd() - .5).normalize(), s = 1.5 + rnd() * .7; quad(c.clone().addScaledVector(d, -s / 2), d, new T.Vector3(rnd() - .5, rnd() - .5, rnd() - .5).normalize(), s, s, new T.Vector3(0, 3.8, 0)); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(Uv, 2)); return g;
   }
@@ -310,5 +373,5 @@ const Look = (() => {
     comp.addPass(new T.ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,u).rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}' }));
     return { comp, ao, bloom, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
   }
-  return { bentShadow, mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
+  return { bentShadow, surf, tex, mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
 })();

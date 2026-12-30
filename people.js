@@ -275,13 +275,13 @@ const People = (() => {
   };
 
   // ---------- who they are ----------
-  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const pick = a => a[Math.floor(Seed.play() * a.length)];
   const SKIN = ['#d2a07c', '#c18a63', '#a96f4a', '#8d5a3a', '#6f442b', '#dcb08e', '#b57d57', '#523122'], HAIRC = ['#14100e', '#1b1411', '#2a1c14', '#120f0e', '#3b271a', '#1a1614', '#5a3a22'], GREY = ['#8d8a87', '#b8b3ac', '#5f5b58'];
   const TOPS = ['#6f2f26', '#27404a', '#a99a78', '#c9c6bd', '#3f5272', '#545b3f', '#26282c', '#7d6a80', '#8f5236', '#d3d0c8', '#35564c', '#5d6b78', '#8a7a2e', '#7a3550'], LEGS = ['#232f45', '#33383e', '#1f2124', '#4d4238', '#7a6d55', '#2b4058', '#1a2230', '#5b564d'], SHOES = ['#1f1b18', '#c9c6bd', '#4a3426', '#26282b', '#7d7f82'], SCARF = ['#23474d', '#6e2f3a', '#8a7a55', '#3a3f6a', '#2f2f33', '#a8987a'];
   function someone(o = {}) {
-    const fem = o.fem ?? Math.random() < .5, old = o.old ?? Math.random() < .18, r = Math.random(), q = Math.random(), young = !old;
-    return { fem, skin: pick(SKIN), hair: old ? pick(GREY) : pick(HAIRC), cut: fem ? (r < .1 ? 'headscarf' : pick(['long', 'long', 'bob', 'bun', 'tail', 'tail'])) : r < .09 ? 'turban' : r < .17 ? 'bald' : pick(['short', 'short', 'short', 'crop', 'full', 'curly']), beard: !fem && Math.random() < .42, glasses: Math.random() < .2, scarf: pick(SCARF),
-      top: pick(TOPS), wear: q < .28 && young ? 'tee' : q < .48 ? 'jacket' : q < .72 ? 'shirt' : 'kurta', shirt: pick(['#dedbd2', '#c7cdd2', '#23262a', '#b9a88a']), legs: pick(LEGS), shorts: q < .06, shoes: pick(SHOES), sole: Math.random() < .5 ? 'trainer' : 'shoe', h: (fem ? .895 : .955) + Math.random() * .075, w: old ? .5 + Math.random() * .6 : Math.random() * .75, face: [fem ? .9 + Math.random() * .2 : Math.random() * .15, Math.random() * .85, Math.random() * .8], ...o };
+    const fem = o.fem ?? Seed.play() < .5, old = o.old ?? Seed.play() < .18, r = Seed.play(), q = Seed.play(), young = !old;
+    return { fem, skin: pick(SKIN), hair: old ? pick(GREY) : pick(HAIRC), cut: fem ? (r < .1 ? 'headscarf' : pick(['long', 'long', 'bob', 'bun', 'tail', 'tail'])) : r < .09 ? 'turban' : r < .17 ? 'bald' : pick(['short', 'short', 'short', 'crop', 'full', 'curly']), beard: !fem && Seed.play() < .42, glasses: Seed.play() < .2, scarf: pick(SCARF),
+      top: pick(TOPS), wear: q < .28 && young ? 'tee' : q < .48 ? 'jacket' : q < .72 ? 'shirt' : 'kurta', shirt: pick(['#dedbd2', '#c7cdd2', '#23262a', '#b9a88a']), legs: pick(LEGS), shorts: q < .06, shoes: pick(SHOES), sole: Seed.play() < .5 ? 'trainer' : 'shoe', h: (fem ? .895 : .955) + Seed.play() * .075, w: old ? .5 + Seed.play() * .6 : Seed.play() * .75, face: [fem ? .9 + Seed.play() * .2 : Seed.play() * .15, Seed.play() * .85, Seed.play() * .8], ...o };
   }
   // turns a description into the list of parts to draw: part, colour, fatness, finish
   function outfit(o) {

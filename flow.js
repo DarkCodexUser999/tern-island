@@ -2,7 +2,7 @@
 // steering round one another, queues, escalators, and bags that are pulled, carried and conveyed.
 const Flow = (() => {
   const T = THREE, W = World, { Mesher, mats, clamp, lerp, smooth } = W, PI = Math.PI, hyp = Math.hypot;
-  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = (r, dt) => 1 - Math.exp(-r * dt), pick = a => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = (r, dt) => 1 - Math.exp(-r * dt), pick = a => a[Math.floor(Seed.play() * a.length)], rand = (a, b) => a + Seed.play() * (b - a);
   let dt = 0, now = 0, me = null;
 
   // ---------- the walkable map ----------

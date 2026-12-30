@@ -39,7 +39,7 @@ const World = (() => {
       M4.compose(V1.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), V2.set(sx, sy, sz)); if (this.f) M4.premultiply(this.f);
       N3.getNormalMatrix(M4);
       col.set(color);
-      const P = g.attributes.position, N = g.attributes.normal, UV = g.attributes.uv, v = new T.Vector3(), id = Math.random() * 97;
+      const P = g.attributes.position, N = g.attributes.normal, UV = g.attributes.uv, v = new T.Vector3(), id = Seed.shape() * 97;
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(M4); this.p.push(v.x, v.y, v.z);
         v.fromBufferAttribute(N, i).applyMatrix3(N3).normalize(); this.n.push(v.x, v.y, v.z);

@@ -170,7 +170,7 @@ const Crowd = (() => {
   function dress(b, look) { const o = People.someone(look); b.look0 = o; b.h = o.h; b.sx = (o.fem ? .156 : .172) + (o.w || 0) * .008 + (o.wear === 'jacket' || o.wear === 'bomber' ? .006 : 0); b.face = o.face; b.parts = People.outfit(o); return b; }
   const newLeg = s => ({ on: false, step: 0, x: s * .1, y: SOLE, z: 0, a: 0, yaw: s * .16, wx: 0, wz: 0, wa: 0, sx: s * .1, sy: SOLE, sz: 0, sa: 0, syaw: 0, g: 0 });
   function add(look, x = 0, y = 0, z = 0, yaw = 0) {
-    const b = { pos: new T.Vector3(x, y, z), yaw, lean: 0, bank: 0, squat: 0, wind: 0, speed: 0, phase: Math.random(), seed: Math.random() * 40, pose: 'stand', on: true, seen: false, eye: null, ground: null, hits: 0, vy: 0, v: new Float32Array(NV), off: new Float32Array(NV), q: new Float32Array(NV), mix: 1, key: '', hand: [new T.Vector3(), new T.Vector3()], grip: [M4(), M4()], gaze: new T.Vector3(), tool: null, leg: [newLeg(1), newLeg(-1)] };
+    const b = { pos: new T.Vector3(x, y, z), yaw, lean: 0, bank: 0, squat: 0, wind: 0, speed: 0, phase: Seed.play(), seed: Seed.play() * 40, pose: 'stand', on: true, seen: false, eye: null, ground: null, hits: 0, vy: 0, v: new Float32Array(NV), off: new Float32Array(NV), q: new Float32Array(NV), mix: 1, key: '', hand: [new T.Vector3(), new T.Vector3()], grip: [M4(), M4()], gaze: new T.Vector3(), tool: null, leg: [newLeg(1), newLeg(-1)] };
     dress(b, look); bodies.push(b); return b;
   }
   const remove = b => { const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1); };

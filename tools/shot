@@ -1,0 +1,8 @@
+#!/bin/zsh
+# Saves a screenshot of one frozen moment of the game at any LEVEL, for example:
+#   tools/shot --level 0 --at 12 --view apron --out shots/apron.png
+# The first run compiles tools/shot.swift, which takes about half a minute.
+here=${0:A:h}
+bin=$here/.shot
+[[ $bin -nt $here/shot.swift ]] || swiftc -o $bin $here/shot.swift || exit 1
+exec $bin --game $here/.. "$@"

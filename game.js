@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
-  const rand = (a, b) => a + Math.random() * (b - a);
+  const rand = (a, b) => a + Seed.play() * (b - a);
 
   const DARK = '#15171a', { CARS, PLANES } = Models;
   const paints = ['#7d1c14', '#1c3a46', '#a9adb0', '#d6d6d1', '#23262a', '#2f4a6b', '#5a5f52', '#8a6a2a'];
@@ -49,7 +49,7 @@
   // ---------- vehicle objects ----------
   const vehicles = [], blur = new T.MeshStandardMaterial({ color: '#22262a', transparent: true, opacity: .2, side: T.DoubleSide, depthWrite: false, roughness: .4 });
   function vehicle(kind, x, z, yaw, paint, y = 1, skin = null, made = null) {
-    const plane = PLANES[kind], spec = made || plane || CARS[kind], colour = paint || spec.paint || paints[Math.floor(Math.random() * paints.length)], g = Models.build(spec, colour, skin);
+    const plane = PLANES[kind], spec = made || plane || CARS[kind], colour = paint || spec.paint || paints[Math.floor(Seed.play() * paints.length)], g = Models.build(spec, colour, skin);
     const v = { kind, spec, plane: !!plane, g, pos: new T.Vector3(x, W.floor(x, z, y), z), yaw, pitch: 0, roll: 0, v: 0, slip: 0, vy: 0, steer: 0, throttle: 0, air: false, wheels: [], props: [], home: { x, y, z, yaw }, r: spec.r || spec.half, idle: 0 };
     const wheel = (px, pz, r, front) => { const h = new T.Group(), o = Models.wheel(r, plane ? r * .55 : spec.len > 2.5 ? .32 : .22); h.add(o); h.position.set(px, r, pz); g.add(h); v.wheels.push({ h, o, r, front }); };
     if (plane) spec.gear.forEach(([px, pz, r]) => wheel(px, pz, r, kind === 'albatross' ? pz > 0 : px === 0)); else spec.wheels.forEach(([px, pz], i) => { wheel(px, pz, spec.wr, i === 0); wheel(-px, pz, spec.wr, i === 0); });
@@ -72,7 +72,7 @@
 
   // ---------- traffic ----------
   const traffic = [];
-  function nextNode(a, b) { const o = W.links[b].filter(n => n !== a); return o.length ? o[Math.floor(Math.random() * o.length)] : a; }
+  function nextNode(a, b) { const o = W.links[b].filter(n => n !== a); return o.length ? o[Math.floor(Seed.play() * o.length)] : a; }
   for (let i = 0; i < 16; i++) {
     const a = Math.floor(i / 16 * W.nodes.length), b = W.links[a][0], n = W.nodes[a];
     const v = vehicle(['pip', 'drover', 'van', 'comet', 'pip'][i % 5], n.x, n.z, 0); v.ai = { a, b, s: rand(0, 10), wait: 0, bold: 0 }; traffic.push(v);
@@ -109,16 +109,16 @@
   }
 
   // ---------- townsfolk ----------
-  const folk = [], any = a => a[Math.floor(Math.random() * a.length)];
+  const folk = [], any = a => a[Math.floor(Seed.play() * a.length)];
   function local(x, z, path) { const b = Crowd.add({}, x, W.floor(x, z, 2), z, rand(-3, 3)), p = { b, pos: b.pos, path, i: 0, pace: rand(1.15, 1.6), wait: 0 }; folk.push(p); return p; }
   for (let i = 0; i < 24; i++) {
     const bx = i % 5, bz = i % 3, x0 = W.xs[bx] + 9.2, x1 = W.xs[bx + 1] - 9.2, z0 = W.zs[bz] + 9.2, z1 = W.zs[bz + 1] - 9.2, loop = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-    if (i % 2) loop.reverse(); const k = i % 4, t = Math.random(), a = loop[k], b = loop[(k + 1) % 4]; local(lerp(a[0], b[0], t), lerp(a[1], b[1], t), loop).i = (k + 1) % 4;
+    if (i % 2) loop.reverse(); const k = i % 4, t = Seed.play(), a = loop[k], b = loop[(k + 1) % 4]; local(lerp(a[0], b[0], t), lerp(a[1], b[1], t), loop).i = (k + 1) % 4;
   }
   function stroll(p, dt) {
     const b = p.b, near = Math.hypot(p.pos.x - cam.position.x, p.pos.z - cam.position.z) < 150; b.on = near;
     const t = p.path[p.i], dx = t[0] - p.pos.x, dz = t[1] - p.pos.z, d = Math.hypot(dx, dz); let sp = p.pace, face = Math.atan2(dx, dz), quick = 3.2;
-    if (p.wait > 0) { p.wait -= dt; sp = 0; if (p.wait <= 0) b.pose = 'stand'; } else if (d < .9) { p.i = (p.i + 1) % p.path.length; if (Math.random() < .3) { p.wait = rand(3, 9); b.pose = any(['stand', 'stand', 'phone', 'call']); } }
+    if (p.wait > 0) { p.wait -= dt; sp = 0; if (p.wait <= 0) b.pose = 'stand'; } else if (d < .9) { p.i = (p.i + 1) % p.path.length; if (Seed.play() < .3) { p.wait = rand(3, 9); b.pose = any(['stand', 'stand', 'phone', 'call']); } }
     // step briskly out of the way of anything rolling towards them
     if (near) for (const v of vehicles) { const ox = p.pos.x - v.pos.x, oz = p.pos.z - v.pos.z, r = v.r + 2.2 + Math.abs(v.v) * .35; if (Math.abs(v.v) > 1.5 && ox * ox + oz * oz < r * r) { const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), side = ox * fz - oz * fx >= 0 ? 1 : -1; face = Math.atan2(fz * side, -fx * side); sp = 5.6; quick = 9; p.wait = 0; b.pose = 'stand'; } }
     const by = near && me.mode === 'foot' ? p.pos.distanceTo(me.pos) : 99; b.eye = by < 3.2 ? hero.gaze : null;
@@ -222,7 +222,7 @@
     v.steer += (turn - v.steer) * ease(8, dt);
     const grip = brake ? 1.7 : 7, rate = v.steer * clamp(v.v / 5, -1, 1) * (1.95 - Math.min(1.15, Math.abs(v.v) / 46)) * (brake ? 1.35 : 1); if (!v.air) v.yaw -= rate * dt;
     v.slip += rate * v.v * dt * .55; v.slip *= 1 - ease(grip, dt);
-    if (brake && Math.abs(v.v) > 10 && !v.air && Math.random() < .5) burst(v.pos, 1, '#e8e2d4', 1.2, .6);
+    if (brake && Math.abs(v.v) > 10 && !v.air && Seed.play() < .5) burst(v.pos, 1, '#e8e2d4', 1.2, .6);
     const sx = Math.sin(v.yaw), cz = Math.cos(v.yaw); v.pos.x += (sx * v.v + cz * v.slip) * dt; v.pos.z += (cz * v.v - sx * v.slip) * dt;
     bump(v); settle(v, dt); sync(v, dt);
     if (v.pos.y < SEA - .7) wreck('Splash. The car has been towed back to where it was parked.', true);
@@ -275,8 +275,8 @@
     if (ac) return; try {
       ac = new (window.AudioContext || webkitAudioContext)(); master = ac.createGain(); master.gain.value = .5; master.connect(ac.destination);
       const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520; engG = ac.createGain(); engG.gain.value = 0; eng = [1, 1.503].map(m => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.start(); o.connect(f); o.m = m; return o; }); f.connect(engG).connect(master);
-      const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) d[i] = l = l * .97 + (Math.random() * 2 - 1) * .06;
-      hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); { const w = hiss.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1; }
+      const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) d[i] = l = l * .97 + (Seed.noise() * 2 - 1) * .06;
+      hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); { const w = hiss.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = Seed.noise() * 2 - 1; }
       const n = ac.createBufferSource(); n.buffer = b; n.loop = true; n.start(); windG = ac.createGain(); windG.gain.value = .15; n.connect(windG).connect(master);
     } catch (e) { ac = null; }
   }
@@ -284,7 +284,7 @@
   // a shoe on the floor: a dull knock with a little grit, softer on grass
   function footfall(k) {
     if (!ac || muted) return; const t = ac.currentTime, soft = me.pos.y > W.terrain(me.pos.x, me.pos.z) - .02 && W.floor(me.pos.x, me.pos.z, me.pos.y) <= W.terrain(me.pos.x, me.pos.z) + .01 && !W.indoors(me.pos.x, me.pos.z, me.pos.y);
-    for (const [type, freq, q, gain, len] of soft ? [['lowpass', 300, .7, .8, .09], ['bandpass', 2400, .6, .14, .12]] : [['lowpass', 210, 1, 1.1, .07], ['bandpass', 1500, 1.1, .3, .045]]) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = hiss; n.playbackRate.value = rand(.88, 1.14); f.type = type; f.frequency.value = freq * rand(.9, 1.1); f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(k * gain, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + len); n.connect(f).connect(g).connect(master); n.start(t, Math.random() * .7, len + .03); }
+    for (const [type, freq, q, gain, len] of soft ? [['lowpass', 300, .7, .8, .09], ['bandpass', 2400, .6, .14, .12]] : [['lowpass', 210, 1, 1.1, .07], ['bandpass', 1500, 1.1, .3, .045]]) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = hiss; n.playbackRate.value = .88 + Seed.noise() * .26; f.type = type; f.frequency.value = freq * (.9 + Seed.noise() * .2); f.Q.value = q; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(k * gain, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + len); n.connect(f).connect(g).connect(master); n.start(t, Seed.noise() * .7, len + .03); }
   }
   function hum() { if (!ac) return; const v = me.car, t = ac.currentTime; master.gain.setTargetAtTime(muted ? 0 : .5, t, .05); const rev = v ? v.plane ? 48 + v.throttle * 72 : 42 + (Math.abs(v.v) % 14) * 4 + Math.abs(v.v) * 1.1 : 40; eng.forEach(o => o.frequency.setTargetAtTime(rev * o.m, t, .08)); engG.gain.setTargetAtTime(v ? v.plane ? .06 + v.throttle * .16 : .1 : 0, t, .12); windG.gain.setTargetAtTime(.14 + (v ? Math.min(.7, Math.abs(v.v) / 90) : 0) + (me.chute ? .3 : 0), t, .2); }
 
@@ -318,7 +318,7 @@
   function labels() {
     const v = me.car, k = (a, b) => `<kbd>${a}</kbd> ${b}`; let h;
     if (me.mode === 'seat') h = [k('Mouse', 'look round'), k('C', Travel.view ? 'window seat' : 'outside view'), k('M', 'map'), k('T', 'later in the day'), k('N', 'sound')]; else if (me.mode === 'bench') h = [k('E', 'stand up'), k('M', 'map')];
-    else if (!v) h = [k('Shift', 'sprint'), k('C', me.amble ? 'jog' : 'walk'), k('Space', 'jump'), k('E', 'use or get in'), k('M', 'map'), k('T', 'later in the day'), k('G', 'graphics'), k('N', 'sound')];
+    else if (!v) h = [k('Shift', 'sprint'), k('C', me.amble ? 'jog' : 'walk'), k('Space', 'jump'), k('E', 'use or get in'), k('M', 'map'), k('T', 'later in the day'), k('0–9', 'LEVEL'), k('G', 'graphics'), k('N', 'sound')];
     else if (v.plane) h = [k('W', 'more power'), k('S', 'less'), k('↓', 'nose up'), k('↑', 'nose down'), k('A', '') + k('D', 'turn'), k('Space', 'brake'), k('E', 'get out')];
     else h = [k('W', 'drive'), k('S', 'reverse'), k('A', '') + k('D', 'steer'), k('Space', 'slide'), k('E', 'get out'), k('R', 'send car home')];
     $('help').innerHTML = h.join(' &nbsp;'); $('dash').hidden = !v; $('ride').textContent = v ? v.spec.name : ''; $('alt').hidden = $('thr').hidden = !(v && v.plane);
@@ -335,6 +335,7 @@
   }
 
   // ---------- input ----------
+  addEventListener('keydown', e => { const n = /^(?:Digit|Numpad)(\d)$/.exec(e.code); if (!n || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; Level.set(+n[1]); say(`LEVEL ${Level.LEVEL}: ${Level.name}`, 2.5); });
   addEventListener('keydown', e => {
     if (!playing || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = true;
     if (e.code === 'KeyE') use(); if (e.code === 'KeyC' && me.mode === 'seat') { Travel.swap(); labels(); } else if (e.code === 'KeyC' && !me.car) { me.amble = !me.amble; labels(); } if (e.code === 'KeyM') { bigMap = !bigMap; $('big').hidden = !bigMap; } if (e.code === 'KeyT') hour = (hour + 2) % 24;
@@ -378,12 +379,28 @@
     flare.visible = clock % 1.6 < .8; puffs(dt); Look.uni.time.value = clock;
     { const c = me.car, u = Look.uni; u.beam.value = c ? 1 : 0; if (me.mode === 'seat' && !Travel.view) { const j = Airport.jet; u.beam.value = .55; u.head.value.set(j.pos.x + Math.sin(j.yaw) * 5, j.pos.y + 29, j.pos.z + Math.cos(j.yaw) * 5); u.aim.value.set(0, -1, 0); } if (c) { const f = c.spec.len + (c.plane ? 1.5 : .7); u.head.value.set(c.pos.x + Math.sin(c.yaw) * f, c.pos.y + (c.plane ? 1.6 : .75), c.pos.z + Math.cos(c.yaw) * f); u.aim.value.set(Math.sin(c.yaw), -.07 + Math.sin(c.pitch), Math.cos(c.yaw)).normalize(); } }
   }
-  function frame(t) {
-    requestAnimationFrame(frame); const real = Math.min(.25, (t - last) / 1000 || .016); last = t; const dt = test.hold ? 0 : Math.min(.05, real);
+  // move everything on by dt and put the camera in its place
+  function advance(dt) {
     for (let i = playing ? Travel.warp() : 1; i > 0; i--) step(dt);
-    if (playing) { Travel.fadeTick(dt); camera(dt); hud(dt); hum(); if (test.shot) test.shot(); }
+    if (playing) { Travel.fadeTick(dt); camera(dt); hud(dt); hum(); if (still) { cam.position.set(...still); cam.lookAt(still[3], still[4], still[5]); cam.fov = still[6] || 60; cam.updateProjectionMatrix(); } if (test.shot) test.shot(); }
     else { const a = 2.35 + Math.sin(clock * .05) * .35, r = cam.aspect < .9 ? 150 : 118; cam.position.set(-20 + Math.cos(a) * r * .72, 7.5, 150 - Math.sin(a) * r * .62); cam.lookAt(-18, 9, 172); }
-    Crowd.draw(cam, dt); Flow.luggage(cam); Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Crowd.draw(cam, dt); Flow.luggage(cam);
+  }
+  const middle = new T.Vector3(0, 0, 160);
+  function draw(real) {
+    Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(still ? cam.position : me.car ? me.car.pos : playing ? me.pos : middle); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+  }
+  // One frozen moment, for tools/shot or a page opened with ?freeze=12&view=apron&level=0. The game runs to that many seconds
+  // after stepping inside, always in the same small steps, and stops there. The number keys still switch LEVEL.
+  const VIEWS = { kerb: [-34, 7.4, 297, -4, 9, 262], hall: [-9, 7.2, 263, 14, 7.6, 222], apron: [-92, 5.2, 143, -38, 5, 184], field: [96, 3, 96, -80, 9, 210], town: [-52, 2.6, 566, -92, 7, 470], air: [330, 96, 560, -40, 4, 330], sky: [420, 210, 820, -60, 0, 120] };
+  let still = null;
+  function freeze(at, view, when) {
+    still = VIEWS[view] || (view || '').split(',').map(Number); if (still.length < 6 || !still.every(Number.isFinite)) still = null; if (when !== null && Number.isFinite(+when)) hour = +when;
+    enter(); auto = false; while (clock < at - 1e-4) advance(1 / 30); test.hold = true; advance(0);
+  }
+  test.photo = level => { if (level !== undefined) Level.set(level); draw(0); return R.domElement.toDataURL('image/png'); };
+  function frame(t) {
+    requestAnimationFrame(frame); const real = Math.min(.25, (t - last) / 1000 || .016); last = t; advance(test.hold ? 0 : Math.min(.05, real)); draw(real);
     // ease the resolution down on slower machines
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }
@@ -391,9 +408,10 @@
   Travel.make({ me, hero, map: mapImg, say, labels, touch: () => touch, quiet: () => sayT <= 0, look: (y, p, snap) => { camYaw = y; camPitch = p; lookIdle = 0; if (snap) camera(.016, true); }, near: n => { cam.near = n; cam.updateProjectionMatrix(); }, clock: s => { const h = ((hour + s / PACE) % 24 + 24) % 24; return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }, audio: () => ac && !muted ? { ac, master, hiss } : null });
   function start(saved) {
     if (saved && Array.isArray(saved.p) && saved.p.every(Number.isFinite)) { me.pos.set(...saved.p); me.pos.y = Math.max(W.floor(me.pos.x, me.pos.z, me.pos.y + 1), SEA - 1); hour = +saved.h || hour; }
-    labels(); $('go').disabled = false; $('go').textContent = 'Step inside'; requestAnimationFrame(frame);
+    labels(); $('go').disabled = false; $('go').textContent = 'Step inside'; const q = Level.asked; if (q.has('freeze')) freeze(+q.get('freeze') || 0, q.get('view'), q.get('hour')); test.ready = true; requestAnimationFrame(frame);
   }
-  $('go').addEventListener('click', () => { playing = true; $('title').hidden = true; $('hud').hidden = false; if (touch) useTouch(); $('go').blur(); audio(); camera(.016, true); say(touch ? 'Check in at a kiosk ahead for the next flight, or walk outside and borrow a car.' : 'Check in at a kiosk ahead for the next flight, or walk outside and borrow a car. Click the view to look with the mouse.', 8); });
+  function enter() { playing = true; $('title').hidden = true; $('hud').hidden = false; if (touch) useTouch(); $('go').blur(); camera(.016, true); }
+  $('go').addEventListener('click', () => { enter(); audio(); say(touch ? 'Check in at a kiosk ahead for the next flight, or walk outside and borrow a car.' : 'Check in at a kiosk ahead for the next flight, or walk outside and borrow a car. Click the view to look with the mouse.', 8); });
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ p: me.mode === 'seat' || me.mode === 'bench' ? [0, 5, 262] : me.pos.toArray(), h: hour }));
   hot && hot.ready ? hot.ready(start) : start(hot && hot.data);
   Object.assign(test, { apron, sync, hero, camera, walk, me, vehicles, traffic, keys, step, folk, cam, R, use, pic, scene, set, sun, grass, setHour: h => hour = h, setView: (y, p) => { camYaw = y; camPitch = p; lookIdle = 0; } });

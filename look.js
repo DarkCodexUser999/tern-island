@@ -384,10 +384,18 @@ const Look = (() => {
   function picture(R, scene, cam, hide) {
     const w = innerWidth, h = innerHeight, comp = new T.EffectComposer(R, new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 }));
     comp.addPass(new T.RenderPass(scene, cam));
-    const ao = new T.GTAOPass(scene, cam, w, h); ao.blendIntensity = .9; ao.updateGtaoMaterial({ radius: .9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 8, distanceFallOff: 1 });
+    const ao = Seed.borrow(5003, () => new T.GTAOPass(scene, cam, w, h)); ao.blendIntensity = .9; ao.updateGtaoMaterial({ radius: .9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 8, distanceFallOff: 1 });
     const draw = ao.render.bind(ao); ao.render = (...a) => { const on = hide.filter(o => o.visible); on.forEach(o => o.visible = false); draw(...a); on.forEach(o => o.visible = true); }; comp.addPass(ao); ao.normalMaterial.onBeforeCompile = s => bendy(s);
-    const bloom = new T.UnrealBloomPass(new T.Vector2(w, h), .16, .55, 1.1); comp.addPass(bloom); comp.addPass(new T.OutputPass());
-    comp.addPass(new T.ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,u).rgb;float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}' }));
+    const bloom = new T.UnrealBloomPass(new T.Vector2(w, h), .16, .55, 1.1); comp.addPass(bloom);
+    // everything up to here is linear light in half floats; this last pass is the only place it becomes screen colour
+    comp.addPass(new T.ShaderPass(new T.RawShaderMaterial({ uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: R.toneMappingExposure } },
+      vertexShader: 'precision highp float;attribute vec3 position;attribute vec2 uv;varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: `precision highp float;varying vec2 u;uniform sampler2D tDiffuse;
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        void main(){vec3 c=sRGBTransferOETF(vec4(ACESFilmicToneMapping(texture2D(tDiffuse,u).rgb),1.)).rgb;
+          vec3 e=exp2(floor(log2(max(c,1e-4)))-10.);c=floor(c/e)*e;   // cut to half-float steps, so the grade starts from the same numbers it always has
+          float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}` })));
     return { comp, ao, bloom, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
   }
   return { bentShadow, surf, tex, mats, signs, uni, U, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };

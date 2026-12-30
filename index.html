@@ -90,7 +90,9 @@ try {
   const base = await import('three'), add = p => import('three/addons/' + p);
   const extra = await Promise.all(['postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/GTAOPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/OutputPass.js', 'geometries/RoundedBoxGeometry.js'].map(add));
   window.THREE = Object.assign({}, base, ...extra);
-  for (const [file, text] of [['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['terminal.js', 'Raising the roof'], ['interior.js', 'Raising the roof'], ['models.js', 'Building aircraft'], ['people.js', 'Meeting the islanders'], ['crowd.js', 'Meeting the islanders'], ['apron.js', 'Fuelling the jet'], ['flow.js', 'Drawing the floor plan'], ['airport.js', 'Calling the first flight'], ['travel.js', 'Printing boarding passes'], ['game.js', 'Opening the airfield']]) {
+  // signs are painted with this font, so give it a moment to arrive
+  await Promise.race([Promise.all(['600', '800', '900'].map(w => document.fonts.load(`${w} 40px Overpass`))), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
+  for (const [file, text] of [['level.js', 'Making surfaces'], ['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['terminal.js', 'Raising the roof'], ['interior.js', 'Raising the roof'], ['models.js', 'Building aircraft'], ['people.js', 'Meeting the islanders'], ['crowd.js', 'Meeting the islanders'], ['apron.js', 'Fuelling the jet'], ['flow.js', 'Drawing the floor plan'], ['airport.js', 'Calling the first flight'], ['travel.js', 'Printing boarding passes'], ['game.js', 'Opening the airfield']]) {
     await note(text);
     await new Promise((ok, no) => { const s = document.createElement('script'); s.src = file; s.onload = ok; s.onerror = no; document.body.append(s); });
   }

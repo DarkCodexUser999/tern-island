@@ -58,7 +58,7 @@ const Airport = (() => {
     }
   }
   function* turnaround(first) {
-    fl.phase = 'stand'; fl.gate = 'closed'; fl.loaded = fl.fuelled = false; fl.leaves = now + (first ? 175 : 205); J.put(LINES.arrive.at(LINES.arrive.len)); let work;
+    fl.phase = 'stand'; fl.gate = 'closed'; fl.shut = false; fl.loaded = fl.fuelled = false; fl.leaves = now + (first ? 175 : 205); J.put(LINES.arrive.at(LINES.arrive.len)); let work;
     if (first) { book(0); fl.off = true; A.bridge.set(0); A.bridge.open = true; A.bridge.bar(); J.doors(1, 1); A.loader.s = LINES.loader.len; place(A.loader, LINES.loader); A.loader.lift(1); A.fuel.s = LINES.fuel.len; place(A.fuel, LINES.fuel); work = [run(baggage(true)), run(fuelling(true))]; yield* until(() => played > 50); }
     else {
       fl.off = false; A.chocks.visible = false; yield* wait(1.5); run(spool(0, 9)); run(chocking()); J.throttle = 0; yield* wait(2.5); J.beacon = false; A.cones.visible = A.cable.visible = true; work = [run(baggage(false)), run(fuelling(false))]; yield* bridgeTo(0); yield* wait(1); yield* cabinDoor(1); tell('door'); yield* deplane(); fl.off = true; yield* wait(12);
@@ -66,7 +66,7 @@ const Airport = (() => {
     // boarding, and a little patience for anyone who has checked in but is not here yet
     fl.gate = 'open'; fl.leaves = now + 100; tell('boarding'); let t = 0;
     for (;;) { t += dt; const left = fl.list.filter(p => !p.aboard && !p.gone).length, mine = env.ticket(); if (t > 40 && !left && !mine) break; if (t > 105 && fl.gate === 'open') { fl.gate = 'last'; tell('last'); } if (t > (mine ? 190 : 130)) break; yield; }
-    fl.gate = 'closed'; for (const p of fl.list) if (!p.aboard && !p.gone) p.missed = true; fl.list = fl.list.filter(p => p.missed); if (env.ticket()) tell('missed'); yield* until(() => !desk1.guest && !Flow.people.some(p => p.boarding)); yield* wait(2); yield* cabinDoor(0); yield* all(...work); J.beacon = true; tell('closed'); yield* until(() => !onBridge()); yield* bridgeTo(1);
+    fl.gate = 'closed'; fl.shut = true; for (const p of fl.list) if (!p.aboard && !p.gone) p.missed = true; fl.list = fl.list.filter(p => p.missed); if (env.ticket()) tell('missed'); yield* until(() => !desk1.guest && !Flow.people.some(p => p.boarding)); yield* wait(2); yield* cabinDoor(0); yield* all(...work); J.beacon = true; tell('closed'); yield* until(() => !onBridge()); yield* bridgeTo(1);
   }
   const onBridge = () => me.mode === 'foot' && me.pos.y > 2.8 && me.pos.y < 4.6 && me.pos.z < 178 && me.pos.x < -34;
   function* leave() {
@@ -163,7 +163,7 @@ const Airport = (() => {
   const TEAL = '#14545f', CORAL = '#c25340', PLAIN = { old: false, beard: false, glasses: false, shorts: false, pack: null, tote: null };
   const agent = (f, o) => ({ ...PLAIN, fem: f, wear: 'jacket', top: TEAL, shirt: '#ece7dc', tie: f ? null : CORAL, kerchief: f ? CORAL : null, legs: '#1b2a33', shoes: '#17181a', sole: 'shoe', id: true, cut: f ? pick(['bun', 'tail', 'bob', 'headscarf']) : pick(['short', 'crop', 'turban']), scarf: TEAL, ...o });
   const guard = (f, o) => ({ ...PLAIN, fem: f, wear: 'shirt', top: '#2b3d52', tie: '#12161b', legs: '#1b1f25', shoes: '#131415', sole: 'shoe', id: true, cut: f ? 'bun' : pick(['short', 'crop']), ...o }), keeper = (f, o) => ({ ...PLAIN, fem: f, wear: 'shirt', shoes: '#26221e', cut: f ? pick(['long', 'tail', 'bob']) : pick(['short', 'full']), ...o });
-  const gaze = q => !q ? null : q === me ? env.hero.gaze : q.b.gaze;
+  const gaze = q => !q || q.player ? null : q === me ? env.hero.gaze : q.b.gaze;
   const closest = (x, z, y, r) => { let best = null, bd = r; for (const q of Flow.people) { if (q.staff || q.gone || !q.b.on || Math.abs(q.pos.y - y) > 1.5) continue; const d = hyp(q.pos.x - x, q.pos.z - z); if (d < bd) { bd = d; best = q; } } if (me.mode === 'foot' && Math.abs(me.pos.y - y) < 1.5 && hyp(me.pos.x - x, me.pos.z - z) < Math.min(r, bd + .6)) best = me; return best; };
   // stand at a post, vary the pose, and look up at whoever comes near. busy() can name someone being served.
   function* onDuty(p, yaw, idle, r = 3.2, busy, served = ['type', 'talk', 'type', 'greet']) { let t = 0, was = null, n = 0; for (;;) { const q = busy ? busy() : null, near = q || closest(p.pos.x + Math.sin(yaw) * 1.2, p.pos.z + Math.cos(yaw) * 1.2, p.pos.y, r); p.b.eye = gaze(near); if (q !== was) { was = q; t = 0; n = 0; } if ((t -= dt) <= 0) { t = rand(2.2, q ? 3.6 : 8); const set = q ? served : idle; p.b.pose = q ? set[n++ % set.length] : pick(set); } halt(p, yaw); yield; } }
@@ -196,7 +196,7 @@ const Airport = (() => {
     if (p.heavy) {
       const k = least(live.filter(k => k.i > 1 || k.s > 0), k => k.line.q.length + (k.guest ? 1 : 0) + Math.random() * .8 + hyp(k.x - p.pos.x, k.z - p.pos.z) * .03); yield* queue(p, k.line, () => !k.guest); k.guest = p; yield* trail(p, [[k.x + k.s * .12, k.z]]); yield* face(p, toward(p, ...k.agent)); p.b.eye = k.staff.b.gaze; yield* pose(p, 'talk', 1.6); const g = p.case;
       yield* face(p, toward(p, k.bag[0], k.bag[2])); p.b.blend = .3; p.b.pose = 'lift'; yield* wait(.4); take(g, 'arms', p); p.case = null; g.far = p.away; p.b.pose = 'hold'; yield* wait(.45); p.b.pose = 'place'; yield* wait(.4); glide(g); lay(g, k.bag[0], k.bag[1], k.bag[2], PI / 2); g.mode = null; p.b.pose = 'stand'; yield* wait(.4); yield* face(p, toward(p, ...k.agent)); run((function* () { yield* wait(1.6); yield* checked(g, k); })()); yield* pose(p, 'offer', 1.8); yield* pose(p, pick(['stand', 'talk']), rand(2, 4)); yield* pose(p, 'show', 1.2); p.b.eye = null; k.guest = null;
-    } else { let k; yield* until(() => k = S.kiosks.find(k => !k.busy), 30); if (!k) k = pick(S.kiosks); k.busy = p; yield* go(p, k.x, k.z, { yaw: PI }); yield* pose(p, 'type', rand(5, 9)); yield* pose(p, 'show', 1.3); if (k.busy === p) k.busy = null; }
+    } else { let k; for (let i = 0; i < 4; i++) { yield* until(() => k = S.kiosks.find(k => !k.busy && Math.hypot(k.x - me.pos.x, k.z - me.pos.z) > 1.8), 30); if (!k) k = pick(S.kiosks); k.busy = p; yield* go(p, k.x, k.z, { yaw: PI }); if (k.busy === p) break; k = null; } if (!k) return; yield* pose(p, 'type', rand(5, 9)); yield* pose(p, 'show', 1.3); if (k.busy === p) k.busy = null; }
   }
   function* security(p) {
     const l = least(S.lanes, l => l.line.q.length + hyp(l.x - p.pos.x) * .02 + Math.random()), put = b => { b.mode = null; glide(b, .3); b.z = 239.7; b.owner = p; l.items.push(b); lay(b, l.belt, l.y + .01, b.z, 0); }; yield* queue(p, l.line, () => !l.guest); l.guest = p; yield* trail(p, [[l.drop[0], 239.55]]); yield* face(p, -PI / 2); const room = () => !l.items.some(b => b.z > 239.0);
@@ -253,13 +253,13 @@ const Airport = (() => {
   function tick(d, playing) {
     dt = d; now += d; if (playing) played += d; Flow.tick(d, me.mode === 'foot' ? me : null); for (const g of [...jobs]) if (g.next().done) jobs.delete(g); belts(); J.flash(now); J.fans(d); J.g.visible = true;
     for (const v of [A.tractor, A.loader]) { const { p, x, y, z } = v.driver, s = Math.sin(v.yaw), c = Math.cos(v.yaw); p.pos.set(v.pos.x + c * x + s * z, v.pos.y + y, v.pos.z - s * x + c * z); p.b.yaw = v.yaw; p.b.steer = -v.steer; }
-    { const p = crew.host, s = Math.sin(J.yaw), c = Math.cos(J.yaw); p.b.on = J.door > .3; p.pos.set(J.pos.x + c * .75 + s * 12.78, J.pos.y + 3.6, J.pos.z - s * .75 + c * 12.78); p.b.yaw = J.yaw + 2.0; p.b.eye = gaze(closest(p.pos.x, p.pos.z, p.pos.y, 2.6)); }
+    Travel.tick(d); { const p = crew.host, s = Math.sin(J.yaw), c = Math.cos(J.yaw); p.b.on = J.door > .3; p.pos.set(J.pos.x + c * .75 + s * 12.78, J.pos.y + 3.6, J.pos.z - s * .75 + c * 12.78); p.b.yaw = J.yaw + 2.0; p.b.eye = gaze(closest(p.pos.x, p.pos.z, p.pos.y, 2.6)); }
   }
   function make(e) {
     env = { say() {}, burst() {}, goHome() {}, ticket: () => false, ...e }; ({ apron: A, me, cam } = env); J = A.jet; S = Interior.spots; FEED = S.feeds[0]; RING = S.loops[0]; for (const c of A.carts) c.bags = [];
     { const l = LINES.bags; STOP = { hold: nearestS(l, -58.2, 165.22), feed: nearestS(l, -26, 210.9), pier: nearestS(l, -42, 210.9) }; } for (const [a, b, c, d] of [[-33, 202, -27, 212.4], [-47, 201, -27, 203], [27, 202, 33, 211]]) Flow.shun(1, a, b, c, d, 9);
     book(0); staff(); people(); run(service()); run(arrivals()); run(strangers()); return api;
   }
-  const api = { make, tick, fl, crew, jobs, pier, loop, boom, onFeed, live, run, on: f => heard.push(f), LEN, get now() { return now; }, get jet() { return J; } };
+  const api = { make, tick, fl, crew, jobs, pier, loop, boom, onFeed, live, run, on: f => heard.push(f), LEN, air, ROUTES, get now() { return now; }, get jet() { return J; } };
   return api;
 })();

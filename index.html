@@ -38,13 +38,17 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 #thr i{display:block;height:100%;width:0;background:var(--sun)}
 #say{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);padding:10px 18px 7px;border-radius:8px;background:#123c4ae6;color:var(--cream);text-shadow:none;text-align:center;max-width:min(90vw,520px)}
 #say.warn{background:var(--coral);color:#fff}
+#pass{position:absolute;left:18px;top:86px;width:216px;padding:11px 14px 9px;border-radius:9px;border-left:9px solid var(--coral);background:var(--cream);color:var(--deep);text-shadow:none;box-shadow:0 6px 18px #0b2a3560;display:grid;grid-template-columns:1fr 1fr;gap:0 10px;line-height:1.25}
+#pass small{grid-column:1/-1;font-size:13px;opacity:.75}#pass b{grid-column:1/-1;font-weight:900;font-size:27px;letter-spacing:-.01em;line-height:1.1}#pass span{grid-column:1/-1;font-size:17px;margin-bottom:7px}#pass i{font-style:normal;font-size:13px}#pass em{display:block;font-style:normal;font-weight:900;font-size:21px}
+#pass strong{grid-column:1/-1;margin-top:7px;padding-top:7px;border-top:2px dashed #123c4a40;font-size:15px}#pass .now{color:#b3261c}#pass.in{animation:slip .35s ease-out}@keyframes slip{from{transform:translateX(-24px);opacity:0}}@media(prefers-reduced-motion:reduce){#pass.in{animation:none}}
+#shade{position:absolute;inset:0;background:#081b22;opacity:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--cream);font-weight:900;font-size:clamp(34px,7vw,72px);text-align:center;line-height:1.05}#shade small{font-size:18px;font-weight:600;margin-top:12px}
 #help{position:absolute;left:18px;bottom:16px;font-size:15px;line-height:2;max-width:min(56vw,470px)}
 #touch button{position:absolute;pointer-events:auto;width:66px;height:66px;border-radius:50%;background:#123c4acc;color:var(--cream);font-weight:800;font-size:14px;touch-action:none}
 #stick{position:absolute;left:20px;bottom:26px;width:128px;height:128px;border-radius:50%;background:#123c4a80;border:3px solid #f6ead299;pointer-events:auto;touch-action:none}
 #stick i{position:absolute;left:36px;top:36px;width:50px;height:50px;border-radius:50%;background:var(--cream)}
 .touch #help{display:none}.touch #dash{bottom:190px}.touch #say{bottom:auto;top:clamp(140px,24vw,220px);width:max-content}
 @media(pointer:coarse){#keys{display:none}}
-@media(max-width:640px){#place{font-size:16px;left:12px;top:10px}#map{right:10px;top:10px}#help{font-size:13px}}
+@media(max-width:640px){#place{font-size:16px;left:12px;top:10px}#map{right:10px;top:10px}#help{font-size:13px}#pass{left:12px;top:76px;width:176px;padding:8px 10px 6px}#pass b{font-size:22px}#pass span{font-size:15px}#pass em{font-size:18px}}
 </style>
 </head>
 <body>
@@ -53,7 +57,9 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 <div id="hud" hidden>
   <div id="place"><span id="where">Terminal</span><small id="clock">16:30</small></div>
   <canvas id="map" width="368" height="368"></canvas>
+  <div id="pass" hidden></div>
   <div id="help"></div>
+  <div id="shade" hidden></div>
   <div id="say" role="status" hidden></div>
   <div id="dash" hidden><span id="ride"></span><b id="speed">0</b><span>km/h</span><span id="alt"></span><div id="thr"><i></i></div></div>
   <div id="touch" hidden>
@@ -84,7 +90,7 @@ try {
   const base = await import('three'), add = p => import('three/addons/' + p);
   const extra = await Promise.all(['postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/GTAOPass.js', 'postprocessing/UnrealBloomPass.js', 'postprocessing/OutputPass.js', 'geometries/RoundedBoxGeometry.js'].map(add));
   window.THREE = Object.assign({}, base, ...extra);
-  for (const [file, text] of [['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['terminal.js', 'Raising the roof'], ['interior.js', 'Raising the roof'], ['models.js', 'Building aircraft'], ['people.js', 'Meeting the islanders'], ['crowd.js', 'Meeting the islanders'], ['apron.js', 'Fuelling the jet'], ['flow.js', 'Drawing the floor plan'], ['airport.js', 'Calling the first flight'], ['game.js', 'Opening the airfield']]) {
+  for (const [file, text] of [['look.js', 'Making surfaces'], ['world.js', 'Shaping the island'], ['terminal.js', 'Raising the roof'], ['interior.js', 'Raising the roof'], ['models.js', 'Building aircraft'], ['people.js', 'Meeting the islanders'], ['crowd.js', 'Meeting the islanders'], ['apron.js', 'Fuelling the jet'], ['flow.js', 'Drawing the floor plan'], ['airport.js', 'Calling the first flight'], ['travel.js', 'Printing boarding passes'], ['game.js', 'Opening the airfield']]) {
     await note(text);
     await new Promise((ok, no) => { const s = document.createElement('script'); s.src = file; s.onload = ok; s.onerror = no; document.body.append(s); });
   }

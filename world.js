@@ -59,11 +59,11 @@ const World = (() => {
       if (ends) for (const i of [0, nu]) { const c = row(i), q = row(i ? nu - 1 : 1), t = []; for (let j = 0; j < cols; j++) { const a = new T.Vector3().fromArray(pts, (i * cols + j) * 3), b = new T.Vector3().fromArray(pts, (i * cols + (j + 1) % cols) * 3), m = b.clone().sub(a).cross(c.clone().sub(a)); t.push(...(m.dot(c.clone().sub(q)) < 0 ? [b, a, c] : [a, b, c]).flatMap(v => [v.x, v.y, v.z])); } const e = new T.BufferGeometry(); e.setAttribute('position', new T.Float32BufferAttribute(t, 3)); e.computeVertexNormals(); this.add(e, color, 0, 0, 0); }
       return this;
     }
-    rbox(x, y, z, w, h, d, color) { return this.add(new T.RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * .32), color, x, y + h / 2, z); }
+    rbox(x, y, z, w, h, d, color) { return this.add(new T.RoundedBoxGeometry(w, h, d, Math.max(w, h, d) < 1.3 ? 1 : 2, Math.min(w, h, d) * .32), color, x, y + h / 2, z); }
     // x and z are the centre, y is the underside
     box(x, y, z, w, h, d, color, ry = 0, rx = 0, rz = 0) { return this.add(unitBox, color, x, y + h / 2, z, w, h, d, rx, ry, rz); }
     roof(x, y, z, w, h, d, color, ry = 0) { return this.add(prism, color, x, y, z, w, h, d, 0, ry, 0); }
-    cyl(x, y, z, r1, r2, h, color, seg = 12, rx = 0, rz = 0) { return this.add(new T.CylinderGeometry(r1, r2, h, seg < 9 ? seg + 4 : seg * 2), color, x, y + h / 2, z, 1, 1, 1, rx, 0, rz); }
+    cyl(x, y, z, r1, r2, h, color, seg = 12, rx = 0, rz = 0) { return this.add(new T.CylinderGeometry(r1, r2, h, Math.max(r1, r2) < .065 ? 7 : seg < 9 ? seg + 4 : seg * 2), color, x, y + h / 2, z, 1, 1, 1, rx, 0, rz); }
     ball(x, y, z, sx, sy, sz, color, seg = 12) { return this.add(new T.SphereGeometry(1, seg + 4, Math.max(8, seg * .8 | 0)), color, x, y, z, sx, sy, sz); }
     // tapered slab between two chords, used for wings and tails
     slab(root, tip, thick, color, upright = false) {
@@ -94,7 +94,26 @@ const World = (() => {
       const m = new T.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = receive;
       return m;
     }
+    // the same shapes cut into square tiles, so whatever is out of view costs nothing
+    split(mat, cell = 64, cast = true, receive = true) {
+      const out = new T.Group(), bins = new Map(), p = this.p, n = p.length / 9;
+      for (let i = 0; i < n; i++) { const k = Math.floor((p[i * 9] + p[i * 9 + 3] + p[i * 9 + 6]) / 3 / cell) * 4096 + Math.floor((p[i * 9 + 2] + p[i * 9 + 5] + p[i * 9 + 8]) / 3 / cell); let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(i); }
+      for (const list of bins.values()) { const g = new T.BufferGeometry(), put = (name, src, w) => { const s = w * 3, a = new Float32Array(list.length * s); list.forEach((t, j) => { for (let q = 0; q < s; q++) a[j * s + q] = src[t * s + q]; }); g.setAttribute(name, new T.BufferAttribute(a, w)); };
+        put('position', p, 3); put('normal', this.n, 3); put('color', this.c, 3); put('uv', this.u, 2); g.setAttribute('wuv', g.attributes.uv); put('seed', this.s, 1); const m = new T.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = receive; out.add(m); }
+      return out;
+    }
   }
+  // one shape drawn in many places, grouped by area; far areas can use a simpler shape. items: [matrix, colour?]
+  const swarms = [];
+  function swarm(scene, parts, items, { cell = 96, cast = true, far = null, until = 0 } = {}) {
+    const bins = new Map(), all = []; for (const it of items) { const e = it[0].elements, k = Math.floor(e[12] / cell) * 4096 + Math.floor(e[14] / cell); let b = bins.get(k); if (!b) bins.set(k, b = []); b.push(it); }
+    for (const list of bins.values()) {
+      const make = src => src.map(([g, mat, tinted]) => { const im = new T.InstancedMesh(g, mat, list.length); list.forEach(([m, c], i) => { im.setMatrixAt(i, m); if (c && tinted) im.setColorAt(i, c); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); all.push(im); return im; });
+      const near = make(parts); if (far) { const s = near[0].boundingSphere; swarms.push({ near, rest: make(far), c: s.center, r: s.radius, until }); }
+    }
+    return all;
+  }
+  const detail = (cam, k = 1) => { for (const s of swarms) { const on = s.c.distanceTo(cam.position) - s.r < s.until * k; s.near.forEach(o => o.visible = on); s.rest.forEach(o => o.visible = !on); } };
 
   const mats = Look.mats;
 
@@ -172,7 +191,7 @@ const World = (() => {
     let h = terrain(x, z) + (onRoad(x, z) ? ROAD : 0);
     near(x, z, .1, b => {
       if (x <= b.x0 || x >= b.x1 || z <= b.z0 || z >= b.z1) return;
-      let top = b.y1; if (b.turned || b.k) { const dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.n, v = dx * b.n + dz * b.c; if (Math.abs(u) > b.w || Math.abs(v) > b.d) return; top += b.k * (v + b.d); }
+      let top = b.y1; if (b.turned || b.k) { const dx = x - b.x, dz = z - b.z, u = dx * b.c - dz * b.n, v = dx * b.n + dz * b.c; if (Math.abs(u) > b.w || Math.abs(v) > b.d) return; top += b.k * (b.q ? (Math.floor((v + b.d) / b.q) + .5) * b.q : v + b.d); }
       if (top <= y + step && top > h) h = top;
     });
     return h;
@@ -449,21 +468,21 @@ const World = (() => {
       const rm2 = r.mesh(mats.solid); rm2.position.set(x, y + 42.2, z + 3.8); rm2.rotation.z = rnd() * 6; scene.add(rm2); spin.push({ o: rm2, axis: 'z', speed: .9 + rnd() * .3 });
     }
 
-    scene.add(PV.mesh(mats.pave), K.mesh(mats.slab, false), WL.mesh(mats.wall), BR.mesh(mats.brick), RT.mesh(mats.tile), CW.mesh(mats.curtain), S.mesh(mats.solid), SH.mesh(mats.shell), W.mesh(mats.window, false), G.mesh(mats.ground, false), P.mesh(mats.paint, false), L.mesh(mats.lamp, false, false));
+    scene.add(PV.split(mats.pave, 160), K.mesh(mats.slab, false), WL.split(mats.wall, 160), BR.split(mats.brick, 160), RT.split(mats.tile, 160), CW.mesh(mats.curtain), S.split(mats.solid, 110), SH.mesh(mats.shell), W.split(mats.window, 160, false), G.mesh(mats.ground, false), P.mesh(mats.paint, false), L.mesh(mats.lamp, false, false));
     const gl = GL.mesh(mats.glass, false, false); gl.renderOrder = 3; scene.add(gl); world.glass = gl;
 
     // ---- trees and rocks ----
-    const trunk = h => new Mesher().cyl(0, -.6, 0, .05, .24, h, '#4b3a2b', 8);
-    const pine = { wood: trunk(9.4), leaf: Look.treeShape('pine'), mat: Look.foliage('pine') };
-    const oak = new Mesher().cyl(0, -.6, 0, .14, .3, 4.6, '#54463a', 8); for (let i = 0; i < 6; i++) oak.cyl(Math.cos(i * 1.05) * .8, 2.9, Math.sin(i * 1.05) * .8, .03, .09, 2.4, '#54463a', 5, Math.sin(i * 1.05) * .7, -Math.cos(i * 1.05) * .7);
-    const bush = { wood: oak, leaf: Look.treeShape('leaf'), mat: Look.foliage('leaf') };
+    const pole = (m, x, y, z, a, b, h, n, rx = 0, rz = 0) => m.add(new T.CylinderGeometry(a, b, h, n, 1, true), '#54463a', x, y + h / 2, z, 1, 1, 1, rx, 0, rz);
+    const pine = { wood: pole(new Mesher(), 0, -.6, 0, .05, .24, 9.4, 6), leaf: Look.treeShape('pine'), far: Look.treeShape('pineFar'), mat: Look.foliage('pine') };
+    const oak = pole(new Mesher(), 0, -.6, 0, .14, .3, 4.6, 8); for (let i = 0; i < 6; i++) pole(oak, Math.cos(i * 1.05) * .8, 2.9, Math.sin(i * 1.05) * .8, .03, .09, 2.4, 4, Math.sin(i * 1.05) * .7, -Math.cos(i * 1.05) * .7);
+    const bush = { wood: oak, leaf: Look.treeShape('leaf'), far: Look.treeShape('leafFar'), mat: Look.foliage('leaf') };
     for (const [x, z] of planters) { const m = new T.Mesh(bush.leaf, bush.mat); m.position.set(x, -.75, z); m.rotation.y = x; m.scale.setScalar(.52); m.castShadow = m.receiveShadow = true; scene.add(m); (world.leaves ||= []).push(m); }
     // greenery the terminal asked for: shrubs in troughs, palms indoors and out
     const stem = new Mesher(); stem.skin((a, b) => { const t = a / 14, q = b / 10 * Math.PI * 2, r = .19 - .07 * t + .012 * (a % 2) + (t < .08 ? .07 : 0); return [Math.cos(q) * r + t * t * .5, -.2 + t * 6.5, Math.sin(q) * r]; }, 14, 10, '#8a7558', { wrap: true });
-    const kinds = { bush, palm: { wood: stem, leaf: Look.treeShape('palm'), mat: Look.foliage('palm') } };
+    const kinds = { bush: { ...bush, mat: Look.foliage('leaf', true) }, palm: { wood: stem, leaf: Look.treeShape('palm'), mat: Look.foliage('palm', true) } };
     for (const kind in kinds) { const list = world.plants.filter(p => (p[4] || 'bush') === kind), k = kinds[kind]; if (!list.length) continue;
-      [[k.wood.mesh(mats.solid).geometry, mats.solid], [k.leaf, k.mat]].forEach(([g, mat], n) => { const im = new T.InstancedMesh(g, mat, list.length); list.forEach(([x, y, z, s], i) => { im.setMatrixAt(i, M4.compose(V1.set(x, y - (kind === 'bush' ? 2.8 * s : 0), z), Q.setFromEuler(E.set(0, i * 2.4, 0)), V2.set(s, s * (.9 + hash(i, 3) * .2), s))); });
-        im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); if (n) (world.leaves ||= []).push(im); }); }
+      const items = list.map(([x, y, z, s], i) => [new T.Matrix4().compose(V1.set(x, y - (kind === 'bush' ? 2.8 * s : 0), z), Q.setFromEuler(E.set(0, i * 2.4, 0)), V2.set(s, s * (.9 + hash(i, 3) * .2), s))]);
+      if (kind === 'palm') swarm(scene, [[k.wood.mesh(mats.solid).geometry, mats.solid]], items, { cell: 60 }); (world.leaves ||= []).push(...swarm(scene, [[k.leaf, k.mat]], items, { cell: 40 })); }
     const ico = new T.IcosahedronGeometry(1, 3), ip = ico.attributes.position; for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i), z = ip.getZ(i), k = .72 + noise(x * 1.7 + 9, z * 1.7 + y * 1.3 + 4) * .5 + noise(x * 4 + y * 3, z * 4) * .14; ip.setXYZ(i, x * k * 1.4, y * k * .9, z * k * 1.15); } ico.computeVertexNormals();
     const stone = { wood: new Mesher().add(ico, '#756c62', 0, .1, 0), mat: mats.rock };
     const scatter = (mesher, want, ok, sMin, sMax, r) => {
@@ -474,10 +493,9 @@ const World = (() => {
         if (Math.abs(x) < 8 && z > 780) continue; if (Math.hypot(x - lx, z - lz) < 24 || Math.hypot(x - 120, z + 470) < 18) continue;
         list.push([x, y, z, sMin + rnd() * (sMax - sMin), rnd() * 6.28]);
       }
-      const rock = !mesher.leaf, layers = [[mesher.wood.mesh(mats.solid).geometry, rock ? mats.rock : mats.solid]]; if (mesher.leaf) layers.push([mesher.leaf, mesher.mat]);
-      layers.forEach(([g, mat], n) => { const im = new T.InstancedMesh(g, mat, list.length), tone = new T.Color();
-        list.forEach(([x, y, z, s, a], i) => { const f = r ? .85 + hash(i, 5) * .35 : 1; im.setMatrixAt(i, M4.compose(V1.set(x, y, z), Q.setFromEuler(E.set((hash(i, 1) - .5) * .08, a, (hash(i, 2) - .5) * .08)), V2.set(s * f, s, s * f))); if (n) im.setColorAt(i, tone.setRGB(.95 + hash(i, 7) * .5, 1 + hash(i, 8) * .35, .9 + hash(i, 9) * .3)); if (r && !n) solid(x, z, r, r, y - 1, y + 5 * s); });
-        im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); if (n) (world.leaves ||= []).push(im); });
+      const rock = !mesher.leaf, items = list.map(([x, y, z, s, a], i) => { const f = r ? .85 + hash(i, 5) * .35 : 1; if (r) solid(x, z, r, r, y - 1, y + 5 * s); return [new T.Matrix4().compose(V1.set(x, y, z), Q.setFromEuler(E.set((hash(i, 1) - .5) * .08, a, (hash(i, 2) - .5) * .08)), V2.set(s * f, s, s * f)), new T.Color().setRGB(.95 + hash(i, 7) * .5, 1 + hash(i, 8) * .35, .9 + hash(i, 9) * .3)]; });
+      const wood = [mesher.wood.mesh(mats.solid).geometry, rock ? mats.rock : mats.solid]; if (rock) return swarm(scene, [wood], items, { cell: 320 });
+      swarm(scene, [wood], items, { cell: 320 }); (world.leaves ||= []).push(...swarm(scene, [[mesher.leaf, mesher.mat, true]], items, { cell: 160, far: mesher.far && [[mesher.far, mesher.mat, true]], until: 90 }));
     };
     scatter(pine, 2100, (x, z, y) => noise(x / 80 + 3, z / 80) > .43 && y < 95, .9, 1.9, .9);
     scatter(bush, 700, (x, z, y) => y < 25 && noise(x / 70, z / 70 + 5) > .42, .8, 1.5, .8);
@@ -527,5 +545,5 @@ const World = (() => {
   }
 
   const indoors = (x, z, y = 1) => Terminal.indoors(x, z, y);
-  return { world, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
+  return { world, swarm, detail, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
 })();

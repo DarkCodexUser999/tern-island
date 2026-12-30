@@ -29,7 +29,7 @@
   const sea = Look.makeSea(SEA, hu); scene.add(sea);
   W.build(scene);
   const maskTex = new T.CanvasTexture(W.drawMask(1600)); maskTex.flipY = false; maskTex.generateMipmaps = false; maskTex.minFilter = T.LinearFilter;
-  const grass = Look.makeGrass(hu, maskTex); scene.add(grass);
+  const grass = Look.makeGrass(hu, maskTex, W.terrain, W.SIZE); scene.add(grass);
   pic = Look.picture(R, scene, cam, [sky, grass, W.world.glass, sea, ...W.world.leaves, ...W.world.hide]); pic.size(ratio);
 
   let hour = 15.4;
@@ -38,7 +38,7 @@
     if (Math.abs(s.right - wide) > wide * .12) { s.left = s.bottom = -wide; s.right = s.top = wide; s.updateProjectionMatrix(); sun.shadow.normalBias = wide / 900; }
     // follow the view in whole shadow pixels so edges do not crawl
     cam.getWorldDirection(aim); const c = V.set(focus.x + aim.x * wide * .55, focus.y, focus.z + aim.z * wide * .55), g = s.right * 2 / 4096 * 8; sun.target.position.set(Math.round(c.x / g) * g, Math.round(c.y / g) * g, Math.round(c.z / g) * g);
-    sun.position.copy(sun.target.position).addScaledVector(dir, 650); grass.userData.eye.copy(cam.position); grass.visible = up < 45 && quality > 0;
+    sun.position.copy(sun.target.position).addScaledVector(dir, 650); grass.visible = up < 45 && quality > 0; if (grass.visible) grass.userData.follow(cam);
   }
   const aim = new T.Vector3(), V = new T.Vector3(); let quality = 2;
 
@@ -185,7 +185,7 @@
     const top = me.chute ? 1.6 : me.swim ? 2.6 : me.ground ? lerp(10, 3.6, smooth(1.5, 7, was)) : 1.4;
     me.spin += (clamp(off * (me.chute ? 2 : lerp(12, 6, smooth(1.5, 7, was))), -top, top) - me.spin) * ease(me.ground ? 16 : 8, dt); me.yaw = wrap(me.yaw + me.spin * dt);
     const gain = me.chute || me.swim ? 4 : !me.ground ? 1.5 : goal > was ? lerp(8.5, 3.6, smooth(1, 7, was)) : push ? 9 : lerp(6.5, 11, smooth(1, 6, was)); me.speed += clamp(goal - was, -gain * dt, gain * dt);
-    me.pos.x += Math.sin(me.yaw) * me.speed * dt; me.pos.z += Math.cos(me.yaw) * me.speed * dt;
+    me.pos.x += Math.sin(me.yaw) * me.speed * dt; me.pos.z += (Math.cos(me.yaw) * me.speed + (me.ground ? Interior.carry(me.pos.x, me.pos.z, me.pos.y) : 0)) * dt;
     // a jump loads the legs first, then goes
     if (me.wind > 0) { me.wind -= dt; if (me.wind <= 0) { me.wind = 0; me.vy = LEAP; me.ground = false; me.aloft = .2; hero.lead = hero.leg[1].z > hero.leg[0].z; hero.blend = .16; } } else if ((K('Space') || stick.jump) && me.ground && me.land < .3) me.wind = me.speed > 2.5 ? .06 : .15;
     if (me.chute) me.vy += (-5.2 - me.vy) * ease(2.2, dt); else me.vy -= FALL * dt;
@@ -357,7 +357,7 @@
   const flare = new T.InstancedMesh(new T.SphereGeometry(.7, 8, 6), new T.MeshBasicMaterial({ color: '#ff5a48' }), W.beacons.length); W.beacons.forEach((b, i) => flare.setMatrixAt(i, new T.Matrix4().setPosition(b))); flare.frustumCulled = false; scene.add(flare);
   // picture quality: 2 full, 1 no ambient occlusion and thinner grass, 0 lightest
   let auto = true, was = 0, tried = 2, settle0 = 0;
-  function set(q) { quality = q; Crowd.detail = [.5, .8, 1][q]; pic.ao.enabled = q === 2; pic.bloom.enabled = q > 0; grass.geometry.instanceCount = q === 2 ? 90000 : 35000; ratio = Math.min(devicePixelRatio || 1, [.85, 1, 1.25][q]); R.setPixelRatio(ratio); size(); }
+  function set(q) { quality = q; Crowd.detail = [.5, .8, 1][q]; pic.ao.enabled = q === 2; pic.bloom.enabled = q > 0; grass.userData.thick(q === 2 ? 1 : .5); ratio = Math.min(devicePixelRatio || 1, [.85, 1, 1.25][q]); R.setPixelRatio(ratio); size(); }
   function step(dt) {
     clock += dt; hour = (hour + dt / 60) % 24; const v = me.car;
     if (playing) {
@@ -381,7 +381,7 @@
     step(dt);
     if (playing) { camera(dt); hud(dt); hum(); if (test.shot) test.shot(); }
     else { const a = 2.35 + Math.sin(clock * .05) * .35, r = cam.aspect < .9 ? 150 : 118; cam.position.set(-20 + Math.cos(a) * r * .72, 7.5, 150 - Math.sin(a) * r * .62); cam.lookAt(-18, 9, 172); }
-    Crowd.draw(cam, dt); Terminal.draw(cam, quality); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Crowd.draw(cam, dt); Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
     // ease the resolution down on slower machines
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }

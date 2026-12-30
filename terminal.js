@@ -170,8 +170,8 @@ const Terminal = (() => {
   const plan = [[[-77, 199], [77, 199], [77, 293], [-77, 293]], ...arms.map(a => clip([a.at(-14, -7.2), a.at(a.len + 1.3, -7.2), a.at(a.len + 1.3, 7.2), a.at(-14, 7.2)], [hub(a)]))];
 
   function build(scene, shared) {
-    const M = {}; for (const k of ['S', 'X', 'RF', 'HF', 'K', 'PV', 'WL', 'WD', 'G', 'P', 'GL', 'E', 'TR', 'ST', 'CP', 'J', 'SG', 'AR', 'CO']) M[k] = new Mesher();
-    const { S, X, RF, HF, K, PV, WL, WD, G, P, GL, E, TR, ST, CP, J, SG, AR, CO } = M, plants = shared.plants = [];
+    const M = {}; for (const k of ['S', 'X', 'RF', 'HF', 'K', 'PV', 'WL', 'WD', 'G', 'P', 'GL', 'E', 'TR', 'ST', 'CP', 'J', 'SG', 'AR', 'CO', 'SL', 'BT']) M[k] = new Mesher();
+    const { S, X, RF, HF, K, PV, WL, WD, G, P, GL, E, TR, ST, CP, J, SG, AR, CO, SL, BT } = M, plants = shared.plants = [];
     const write = (text, x, y, z, w, h, ry, o) => picture(SG, label(text, w, h, o), x, y, z, w, h, ry);
     const kit = { scene, shared, M, write, plants, label };
 
@@ -208,11 +208,11 @@ const Terminal = (() => {
     const portal = (x, z, w, h, y) => { for (const s of [-1, 1]) WD.box(x + s * (w / 2 + .14), y, z, .28, h + .3, 1.7, '#8a5a34'); WD.box(x, y + h, z, w + .56, .3, 1.7, '#8a5a34'); E.box(x, y + h - .03, z, w - .6, .03, .16, '#fff0d6'); for (const s of [-1, 1]) solid(x + s * (w / 2 + .14), z, .28, 1.7, y, y + h + .3); for (const s of [-1, 1]) GL.box(x + s * (w / 2 - .7), y + .05, z + .1, 1.3, h - .1, .05, '#dcebee'); };
     const IN = [-38, 0, 38];
     glazed([-74, 269], [74, 269], F, H, { gaps: IN.map(x => ({ at: x + 74, w: x ? 6 : 8, h: 3.4 })) }); IN.forEach(x => portal(x, 269, x ? 6 : 8, 3.4, F));
-    glazed([-65.5, 201], [65.5, 201], F, H, { gaps: [-30, 30].map(x => ({ at: x + 65.5, w: 3.4, h: 2.8 })) }); [-30, 30].forEach(x => portal(x, 201, 3.4, 2.8, F));
+    glazed([-65.5, 201], [65.5, 201], F, H, { gaps: [-30, 0, 30].map(x => ({ at: x + 65.5, w: 3.4, h: 2.8 })) }); [-30, 0, 30].forEach(x => portal(x, 201, 3.4, 2.8, F));
     for (const s of [-1, 1]) { glazed([s * 74, 228], [s * 74, 269], F, H); glazed([s * 74, 209.5], [s * 74, 228], 10.7, H); glazed([s * 74, 209.5], [s * 65.5, 201], 10.7, H); glazed([s * 74, 209.5], [s * 74, 211], F, 10.7, { step: 1.5 }); for (const z of [228, 211, 209.6]) RF.box(s * 74, F, z, .5, 13.2, .5, WHITE); RF.box(s * 65.5, F, 201, .5, 13.2, .5, WHITE); RF.box(s * 74, 9.7, 219, .6, 1, 18.5, WHITE); RF.at(s * 69.75, 0, 205.25, -s * PI / 4).box(0, 9.7, 0, 12.1, 1, .6, WHITE).at(); }
 
     // ---- departures floor and the floor slab beneath it ----
-    const holes = [[49, 57, 212, 224.4], [-73, -65, 247, 259.4], [65, 73, 247, 259.4]];
+    const holes = [[49, 57, 213.5, 221], [-73, -65, 248.5, 256.2], [65, 73, 248.5, 256.2]];
     const tiles = (x0, x1, z0, z1, fn) => { const xs = [x0, x1], zs = [z0, z1]; for (const [a, b, c, d] of holes) { for (const v of [a, b]) if (v > x0 && v < x1) xs.push(v); for (const v of [c, d]) if (v > z0 && v < z1) zs.push(v); } for (const l of [xs, zs]) { const u = [...new Set(l)].sort((a, b) => a - b); l.length = 0; l.push(...u); }
       for (let j = 0; j < zs.length - 1; j++) { let run = null; for (let i = 0; i < xs.length - 1; i++) { const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2, open = holes.some(([a, b, c, d]) => cx > a && cx < b && cz > c && cz < d); if (open) { if (run) fn(...run, zs[j], zs[j + 1]); run = null; } else run = run ? [run[0], xs[i + 1]] : [xs[i], xs[i + 1]]; } if (run) fn(...run, zs[j], zs[j + 1]); } };
     const deckOf = (m, color) => (a, b, c, d) => { m.box((a + b) / 2, F - .1, (c + d) / 2, b - a, .1, d - c, color); K.box((a + b) / 2, 4.45, (c + d) / 2, b - a, .45, d - c, '#c9c6bf'); solid((a + b) / 2, (c + d) / 2, b - a, d - c, 4.45, F); };
@@ -259,16 +259,16 @@ const Terminal = (() => {
       GL.at(a.x, 0, a.z, a.ry).box(0, 10.6, a.len / 2 + .6, 1.8, .04, a.len + 1.4, '#dfeef2').at(); RF.at(a.x, 0, a.z, a.ry); for (let t = a.north ? 1 : 0; t < a.len + 1; t += 1.2) RF.box(0, 9.75, t, 1.8, .75, .07, WHITE); RF.box(0, 9.7, a.len + 1.2, 1.9, 1.05, .2, WHITE); RF.at();
     }
 
-    if (typeof fitOut === 'function') fitOut(kit);
+    Object.assign(kit, { tiles, portal }); Interior.build(kit);
 
     // ---- into the scene ----
     const lattice = latticeTexture(), jm = shown('jali', lattice, 'diffuseColor.a=texture2D(aMap,vW).a;', { side: T.DoubleSide, rough: .55, more: { alphaTest: .5 } }); jm.alphaToCoverage = true;
     mats.jali = jm; mats.signs = shown('signs', asTexture(atlas), 'vec3 am=texture2D(aMap,vW).rgb;diffuseColor.rgb=am;glowAdd=am*(.30+uNight*.35);'); mats.art = shown('art', artTexture(), 'vec3 am=texture2D(aMap,vW).rgb;diffuseColor.rgb=am;float sp=hh(floor(vW*vec2(292.,292.)));rAdd-=.25*step(.9,sp);glowAdd=am*(.10+uNight*.10);', { rough: .45 });
     mats.carpet = shown('carpet', carpetTexture(), 'diffuseColor.rgb=texture2D(aMap,vP.xz*.40).rgb*(.95+.5*sm.a);', { tex: Look.tex.cloth, scale: 3, rough: .95, bump: .5, rv: 0 });
-    const add = (m, mat, cast = true, receive = true) => { if (!m.p.length) return null; const o = m.mesh(mat, cast, receive); scene.add(o); return o; };
-    const jali = add(J, mats.jali); jali.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: Object.assign(lattice.clone(), { colorSpace: T.NoColorSpace }), alphaTest: .5 });
-    add(S, mats.solid); add(X, mats.satin, false); add(ST, mats.satin); add(RF, mats.solid); add(HF, mats.hall, false); add(K, mats.wall); add(PV, mats.pave); add(WL, mats.wall); add(WD, mats.wood); add(G, mats.ground, false); add(P, mats.paint, false); add(E, mats.strip, false, false); add(TR, mats.trim); add(CP, mats.carpet, false); add(SG, mats.signs, false); add(AR, mats.art, false); add(CO, mats.coffer, false);
-    const gl = add(GL, mats.pane, false, false); gl.renderOrder = 4; shared.hide = [jali, gl, ...world.hide];
+    const add = (m, mat, cast = true, receive = true) => { if (!m.p.length) return null; const o = m.p.length > 2e5 ? m.split(mat, 52, cast, receive) : m.mesh(mat, cast, receive); scene.add(o); return o; };
+    const jali = J.mesh(mats.jali); scene.add(jali); jali.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: Object.assign(lattice.clone(), { colorSpace: T.NoColorSpace }), alphaTest: .5 });
+    add(S, mats.solid); add(X, mats.satin, false); add(ST, mats.satin); add(RF, mats.solid); add(HF, mats.hall, false); add(K, mats.wall); add(PV, mats.pave); add(WL, mats.wall); add(WD, mats.wood); add(G, mats.ground, false); add(P, mats.paint, false); add(E, mats.strip, false, false); add(TR, mats.trim); add(CP, mats.carpet, false); add(SG, mats.signs, false); add(AR, mats.art, false); add(CO, mats.coffer, false); add(SL, mats.slab, false); add(BT, mats.belt, false);
+    const gl = GL.mesh(mats.pane, false, false); scene.add(gl); gl.renderOrder = 4; shared.hide = [jali, gl, ...world.hide];
   }
 
   // ---------- each frame: carved coffers near the eye, painted ones further off ----------
@@ -289,5 +289,5 @@ const Terminal = (() => {
     return z > 269 ? 'Departures kerb' : z > 242 ? 'Check-in hall' : z > 228 ? 'Security' : 'Departure lounge';
   }
   const indoors = (x, z, y = 1) => y < 17 && (Math.abs(x) < 74 && z > 201 && z < 269 || y > 4.4 && armAt(x, z) >= 0);
-  return { build, draw, place, indoors, plan, arms, world, F, face, lin, picture, label, canvas, asTexture, shown, ART, WHITE, STEEL, DARK, STONE, BRASS, GRANITE, lerp, clamp };
+  return { build, draw, place, indoors, plan, arms, world, F, face, lin, picture, label, canvas, asTexture, shown, clip, level, ART, WHITE, STEEL, DARK, STONE, BRASS, GRANITE, lerp, clamp };
 })();

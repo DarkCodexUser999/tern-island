@@ -47,8 +47,8 @@
 
   // ---------- vehicle objects ----------
   const vehicles = [], blur = new T.MeshStandardMaterial({ color: '#22262a', transparent: true, opacity: .2, side: T.DoubleSide, depthWrite: false, roughness: .4 });
-  function vehicle(kind, x, z, yaw, paint, y = 1) {
-    const plane = PLANES[kind], spec = plane || CARS[kind], colour = paint || spec.paint || paints[Math.floor(Math.random() * paints.length)], g = Models.build(spec, colour);
+  function vehicle(kind, x, z, yaw, paint, y = 1, skin = null, made = null) {
+    const plane = PLANES[kind], spec = made || plane || CARS[kind], colour = paint || spec.paint || paints[Math.floor(Math.random() * paints.length)], g = Models.build(spec, colour, skin);
     const v = { kind, spec, plane: !!plane, g, pos: new T.Vector3(x, W.floor(x, z, y), z), yaw, pitch: 0, roll: 0, v: 0, slip: 0, vy: 0, steer: 0, throttle: 0, air: false, wheels: [], props: [], home: { x, y, z, yaw }, r: spec.r || spec.half, idle: 0 };
     const wheel = (px, pz, r, front) => { const h = new T.Group(), o = Models.wheel(r, plane ? r * .55 : spec.len > 2.5 ? .32 : .22); h.add(o); h.position.set(px, r, pz); g.add(h); v.wheels.push({ h, o, r, front }); };
     if (plane) spec.gear.forEach(([px, pz, r]) => wheel(px, pz, r, kind === 'albatross' ? pz > 0 : px === 0)); else spec.wheels.forEach(([px, pz], i) => { wheel(px, pz, spec.wr, i === 0); wheel(-px, pz, spec.wr, i === 0); });
@@ -66,6 +66,8 @@
   vehicle('sandpiper', -330, 208, Math.PI, '#8f2417'); vehicle('sandpiper', -262, 160, Math.PI, '#1d4a5c');
   vehicle('heron', -190, 158, Math.PI, '#1f4a55'); vehicle('sandpiper', 150, 154, Math.PI, '#b98a1e');
   vehicle('albatross', -135, 158, Math.PI, '#8f2a1b'); vehicle('albatross', 45, 158, Math.PI, '#1d4650');
+
+  const apron = Apron.make({ scene, vehicle, sync }); Flow.make(scene);
 
   // ---------- traffic ----------
   const traffic = [];
@@ -126,9 +128,7 @@
     if (near) p.pos.y += (W.floor(p.pos.x, p.pos.z, p.pos.y) - p.pos.y) * ease(14, dt);
   }
 
-  // a scheduled flight circling offshore
-  const liner = vehicle('albatross', 0, 0, 0, '#b98a1e'); vehicles.pop(); let linerA = 1;
-
+  const port = { say: (...a) => say(...a), burst: (...a) => burst(...a), goHome };
   // ---------- smoke and spray ----------
   const PN = 90, parts = [...Array(PN)].map(() => ({ life: 0, p: new T.Vector3(), v: new T.Vector3(), s: 1 })), dust = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ transparent: true, opacity: .42, roughness: 1, depthWrite: false }), PN); let pi = 0;
   dust.frustumCulled = false; scene.add(dust); const po = new T.Object3D(), pc = new T.Color(); for (let i = 0; i < PN; i++) dust.setColorAt(i, pc.set('#fff'));
@@ -139,6 +139,7 @@
   const me = { mode: 'foot', pos: new T.Vector3(0, 5, 266), vy: 0, yaw: Math.PI, speed: 0, spin: 0, car: null, ground: true, chute: false, swim: false, amble: false, wind: 0, land: 0, aloft: 0, hits: 0 };
   const hero = Crowd.add({ fem: false, cut: 'short', hair: '#14100e', skin: '#b57d57', face: [0, .15, .2], beard: true, glasses: false, wear: 'bomber', top: '#4a2f1f', shirt: '#2b2d31', legs: '#26313f', shorts: false, shoes: '#3a2a20', sole: 'shoe', wool: '#8a6a26', pack: '#3c3a30', h: 1, w: .25 }, 0, 5, 266, Math.PI);
   hero.ground = (x, z) => W.floor(x, z, me.pos.y);
+  Airport.make({ ...port, apron, me, hero, cam, vehicles, sync });
   const canopy = new T.Group(); { const m = new Mesher(); for (let i = 0; i < 9; i++) { const a = (i - 4) * .22; m.box(Math.sin(a) * 6.4, 1 + Math.cos(a) * 6.4, 0, 1.46, .16, 2.4, i % 2 ? '#d2cec2' : '#a33a24', 0, 0, -a); } for (const s of [-1, 1]) for (const k of [2, 4.6]) { const L = Math.hypot(k, 5.4); m.box(s * k / 2, 4.6 - L / 2, 0, .03, L, .03, DARK, 0, 0, -s * Math.atan2(k, 5.4)); } canopy.add(m.mesh(mats.solid)); } canopy.visible = false; scene.add(canopy);
 
   const keys = {}, stick = { x: 0, y: 0, up: false, down: false, jump: false };
@@ -148,7 +149,7 @@
 
   function nearest() {
     let best = null, bd = 1e9;
-    for (const v of vehicles) { const dx = me.pos.x - v.pos.x, dz = me.pos.z - v.pos.z, f = dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw), s = dx * Math.cos(v.yaw) - dz * Math.sin(v.yaw), d = Math.hypot(Math.max(0, Math.abs(f) - v.spec.len), Math.max(0, Math.abs(s) - v.r * .7)); if (d < 3.4 && d < bd && Math.abs(me.pos.y - v.pos.y) < 3) { bd = d; best = v; } }
+    for (const v of vehicles) { if (v.duty) continue; const dx = me.pos.x - v.pos.x, dz = me.pos.z - v.pos.z, f = dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw), s = dx * Math.cos(v.yaw) - dz * Math.sin(v.yaw), d = Math.hypot(Math.max(0, Math.abs(f) - v.spec.len), Math.max(0, Math.abs(s) - v.r * .7)); if (d < 3.4 && d < bd && Math.abs(me.pos.y - v.pos.y) < 3) { bd = d; best = v; } }
     return best;
   }
   function use() {
@@ -229,7 +230,7 @@
     const L = v.spec.len * .75, before = v.v; let hit = false;
     for (const k of [1, -1]) { const p = { x: v.pos.x + Math.sin(v.yaw) * L * k, z: v.pos.z + Math.cos(v.yaw) * L * k }, x = p.x, z = p.z; if (W.pushOut(p, Math.min(v.r, 2.2) * .92, v.pos.y + .15, v.pos.y + 2)) { hit = true; v.pos.x += p.x - x; v.pos.z += p.z - z; if (k * v.v > 0) { const n = Math.hypot(p.x - x, p.z - z) || 1, into = Math.abs(((p.x - x) * Math.sin(v.yaw) + (p.z - z) * Math.cos(v.yaw)) / n); v.v *= 1 - into * .85; } } }
     for (const o of vehicles) if (o !== v) { const R2 = v.r + o.r + v.spec.len + o.spec.len; if (Math.abs(o.pos.x - v.pos.x) > R2 || Math.abs(o.pos.z - v.pos.z) > R2 || Math.abs(o.pos.y - v.pos.y) > 3) continue;
-      for (const a of [-.7, .7]) for (const b of [-.7, 0, .7]) { const dx = v.pos.x + Math.sin(v.yaw) * v.spec.len * a - o.pos.x - Math.sin(o.yaw) * o.spec.len * b, dz = v.pos.z + Math.cos(v.yaw) * v.spec.len * a - o.pos.z - Math.cos(o.yaw) * o.spec.len * b, d = Math.hypot(dx, dz) || .01, r = Math.min(v.r, 2.2) + Math.min(o.r, 2.2); if (d < r) { const push = r - d, heavy = o.plane ? 1 : .5; v.pos.x += dx / d * push * heavy; v.pos.z += dz / d * push * heavy; if (!o.plane) { o.pos.x -= dx / d * push * .5; o.pos.z -= dz / d * push * .5; o.g.position.copy(o.pos); } const into = -(dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw)) / d * Math.sign(v.v); if (into > 0) v.v *= 1 - into * .5; hit = true; } } }
+      for (const a of [-.7, .7]) for (const b of [-.7, 0, .7]) { const dx = v.pos.x + Math.sin(v.yaw) * v.spec.len * a - o.pos.x - Math.sin(o.yaw) * o.spec.len * b, dz = v.pos.z + Math.cos(v.yaw) * v.spec.len * a - o.pos.z - Math.cos(o.yaw) * o.spec.len * b, d = Math.hypot(dx, dz) || .01, r = Math.min(v.r, 2.2) + Math.min(o.r, 2.2); if (d < r) { const push = r - d, heavy = o.plane ? 1 : .5; v.pos.x += dx / d * push * heavy; v.pos.z += dz / d * push * heavy; if (!o.plane && !o.duty) { o.pos.x -= dx / d * push * .5; o.pos.z -= dz / d * push * .5; o.g.position.copy(o.pos); } const into = -(dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw)) / d * Math.sign(v.v); if (into > 0) v.v *= 1 - into * .5; hit = true; } } }
     const loss = Math.abs(before) - Math.abs(v.v); if (hit && loss > 6) { thump(); burst(v.pos, 6, '#e8e2d4', 4, .5); }
     return hit ? loss : 0;
   }
@@ -370,8 +371,7 @@
     }
     for (const t of [...traffic]) drive(t, dt);
     for (const o of vehicles) { if (o.lost > 0) { o.lost -= dt; o.pos.x += Math.sin(o.yaw) * o.v * dt; o.pos.z += Math.cos(o.yaw) * o.v * dt; o.pos.y -= 5 * dt; o.pitch = -.12; sync(o, dt); if (o.lost <= 0 || o.pos.y < W.terrain(o.pos.x, o.pos.z)) goHome(o); } o.g.visible = o === me.car || o.pos.distanceToSquared(cam.position) < (o.plane ? 4e6 : 5e5); }
-    for (const p of folk) stroll(p, dt);
-    linerA += dt * .055; liner.pos.set(Math.cos(linerA) * 1500, 270, Math.sin(linerA) * 1300); liner.yaw = Math.atan2(-Math.sin(linerA) * 1500, Math.cos(linerA) * 1300); liner.roll = .22; liner.air = true; sync(liner, dt);
+    for (const p of folk) stroll(p, dt); Airport.tick(dt, playing);
     for (const s of W.spin) s.o.rotation[s.axis] += s.speed * dt; W.sock.rotation.set(-.12 + Math.sin(clock * 1.7) * .08, 1.2 + Math.sin(clock * .4) * .3, 0, 'YXZ');
     flare.visible = clock % 1.6 < .8; puffs(dt); Look.uni.time.value = clock;
     { const c = me.car, u = Look.uni; u.beam.value = c ? 1 : 0; if (c) { const f = c.spec.len + (c.plane ? 1.5 : .7); u.head.value.set(c.pos.x + Math.sin(c.yaw) * f, c.pos.y + (c.plane ? 1.6 : .75), c.pos.z + Math.cos(c.yaw) * f); u.aim.value.set(Math.sin(c.yaw), -.07 + Math.sin(c.pitch), Math.cos(c.yaw)).normalize(); } }
@@ -381,7 +381,7 @@
     step(dt);
     if (playing) { camera(dt); hud(dt); hum(); if (test.shot) test.shot(); }
     else { const a = 2.35 + Math.sin(clock * .05) * .35, r = cam.aspect < .9 ? 150 : 118; cam.position.set(-20 + Math.cos(a) * r * .72, 7.5, 150 - Math.sin(a) * r * .62); cam.lookAt(-18, 9, 172); }
-    Crowd.draw(cam, dt); Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
+    Crowd.draw(cam, dt); Flow.luggage(cam); Terminal.draw(cam, quality); Interior.tick(clock, cam); W.detail(cam, quality ? 1 : .6); sky.position.copy(cam.position); light(me.car ? me.car.pos : playing ? me.pos : new T.Vector3(0, 0, 160)); R.shadowMap.needsUpdate = quality > 0 || frames % 3 === 0; pic.comp.render(real);
     // ease the resolution down on slower machines
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }
@@ -393,5 +393,5 @@
   $('go').addEventListener('click', () => { playing = true; $('title').hidden = true; $('hud').hidden = false; if (touch) useTouch(); $('go').blur(); audio(); camera(.016, true); say(touch ? 'The planes are through the glass doors ahead.' : 'The planes are through the glass doors ahead. Click the view to look with the mouse.', 6); });
   const hot = window.claude && window.claude.hot; if (hot && hot.snapshot) hot.snapshot(() => ({ p: me.pos.toArray(), h: hour }));
   hot && hot.ready ? hot.ready(start) : start(hot && hot.data);
-  Object.assign(test, { hero, camera, walk, me, vehicles, traffic, keys, step, folk, cam, R, use, pic, scene, set, sun, grass, setHour: h => hour = h, setView: (y, p) => { camYaw = y; camPitch = p; lookIdle = 0; } });
+  Object.assign(test, { apron, sync, hero, camera, walk, me, vehicles, traffic, keys, step, folk, cam, R, use, pic, scene, set, sun, grass, setHour: h => hour = h, setView: (y, p) => { camYaw = y; camPitch = p; lookIdle = 0; } });
 }

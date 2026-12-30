@@ -167,17 +167,19 @@ const World = (() => {
   }
 
   // ---------- colliders ----------
-  const BIN = 40, bins = new Map(), key = (i, j) => i * 1000 + j;
+  const BIN = 10, boxes = [], bins = new Map(), key = (i, j) => i * 1000 + j;
   // A box to bump into or stand on. ry turns it; rise tilts its top along its own z, for ramps and escalators.
   function solid(x, z, w, d, y0, y1, ry = 0, rise = 0) {
     const c = Math.cos(ry), n = Math.sin(ry), ex = (Math.abs(c) * w + Math.abs(n) * d) / 2, ez = (Math.abs(n) * w + Math.abs(c) * d) / 2;
     const b = { x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y0, y1, x, z, c, n, w: w / 2, d: d / 2, k: rise / d, turned: !!ry };
-    for (let i = Math.floor(b.x0 / BIN); i <= Math.floor(b.x1 / BIN); i++)
-      for (let j = Math.floor(b.z0 / BIN); j <= Math.floor(b.z1 / BIN); j++) {
-        const k = key(i, j); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(b);
-      }
-    return b;
+    boxes.push(b); binsOf(b, l => l.push(b)); return b;
   }
+  function binsOf(b, fn) {
+    for (let i = Math.floor(b.x0 / BIN); i <= Math.floor(b.x1 / BIN); i++)
+      for (let j = Math.floor(b.z0 / BIN); j <= Math.floor(b.z1 / BIN); j++) { const k = key(i, j); if (!bins.has(k)) bins.set(k, []); fn(bins.get(k)); }
+  }
+  // put a box somewhere else, for things that move
+  function shift(b, x, z, w, d, y0, y1, ry = 0, rise = 0) { binsOf(b, l => { const i = l.indexOf(b); if (i >= 0) l.splice(i, 1); }); const n = solid(x, z, w, d, y0, y1, ry, rise); boxes.pop(); binsOf(n, l => { l[l.indexOf(n)] = b; }); return Object.assign(b, n, { moves: true }); }
   function near(x, z, r, fn) {
     for (let i = Math.floor((x - r) / BIN); i <= Math.floor((x + r) / BIN); i++)
       for (let j = Math.floor((z - r) / BIN); j <= Math.floor((z + r) / BIN); j++) {
@@ -545,5 +547,5 @@ const World = (() => {
   }
 
   const indoors = (x, z, y = 1) => Terminal.indoors(x, z, y);
-  return { world, swarm, detail, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
+  return { world, swarm, detail, shift, boxes, grid, SEG, indoors, solid, sign, rnd, drawMask, SEA, C, Mesher, mats, build, terrain, floor, pushOut, inside, nodes, links, parking, spin, beacons, drawMap, place, xs, zs, SIZE, clamp, lerp, smooth, get sock() { return sock; } };
 })();

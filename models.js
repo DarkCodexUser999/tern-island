@@ -69,7 +69,7 @@ const Models = (() => {
   const pod = (m, x, y, z0, rows, c) => m.skin((s, t) => { const [z, r] = rows[s], a = t / 28 * 2 * PI; return [x + Math.cos(a) * r, y + Math.sin(a) * r, z0 + z]; }, rows.length - 1, 28, c, { wrap: true, ref: [x, y, z0 + rows[rows.length >> 1][0]] });
   const strut = (m, a, b, r, c) => { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()), g = new T.CylinderGeometry(r, r, d.length(), 10).applyQuaternion(q); m.add(g, c, ...A.add(B).multiplyScalar(.5).toArray()); };
   const lights = (p, x, y, z, ty, tz) => { p.lens.ball(x, y, z, .07, .06, .1, '#0f9a3a', 8); p.lens.ball(-x, y, z, .07, .06, .1, '#b01010', 8); p.lens.ball(0, ty, tz, .06, .06, .08, '#ffffff', 8); };
-  const WHITE = '#d9dad7';
+  const WHITE = '#d9dad7', JET = [[-20, 5.75, .12], [-17.5, 5.5, .62], [-14, 5.05, 1.3], [-10.5, 4.6, 1.85], [-7.5, 4.36, 2.1], [-4, 4.3, 2.15], [9.5, 4.3, 2.15], [12, 4.22, 2.02], [13.8, 4.05, 1.68], [15.3, 3.85, 1.12], [16.2, 3.74, .62], [16.6, 3.7, .06]];
   const PLANES = {
     sandpiper: { name: 'Sandpiper', vmax: 66, lift: 24, rate: .17, roll: 1.9, pitch: 1.1, r: 2, len: 3, seat: 2, cam: 14, props: [[0, 1.5, 3.62, 1.2]], gear: [[1.3, .6, .34], [-1.3, .6, .34], [0, 2.35, .28]],
       make: (p, c) => { const F = hull([[-5.3, 1.86, .05, .1], [-4, 1.78, .16, .24], [-2.2, 1.68, .34, .44], [-.8, 1.68, .6, .74], [.6, 1.7, .68, .86], [1.5, 1.6, .67, .76], [2.2, 1.5, .62, .56], [3.1, 1.48, .5, .46], [3.42, 1.48, .3, .28], [3.5, 1.48, .12, .12]]); F.draw(p.body, WHITE); F.patch(p.body, -5.1, 3.36, -.36, -.04, c, 1.006, 40, 5); F.patch(p.body, -5.1, 3.36, PI + .04, PI + .36, c, 1.006, 40, 5);
@@ -84,15 +84,15 @@ const Models = (() => {
         for (const s of [-1, 1]) { pod(p.body, s * 3.4, 1.72, 0, [[-1.9, .04], [-1.2, .3], [0, .5], [1.6, .56], [3, .5], [3.55, .36], [3.66, .2]], WHITE); p.trim.rbox(s * 3.4, 1.2, 3.35, .46, .16, .4, DARK); p.chrome.cyl(s * 3.85, 1.45, 2.6, .09, .09, .5, '#777', 12, PI / 2 + .3); strut(p.chrome, [s * 3.1, 1.6, -.4], [s * 3.1, .42, -.4], .07, '#8d9498'); }
         strut(p.chrome, [0, 1.3, 5.2], [0, .32, 5.2], .06, '#8d9498'); foil(p.body, [0, 2.7, -9.7, -6.7], [0, 5.85, -10.5, -8.9], .3, c, true); wings(p.body, 0, 3.3, 5.85, 5.95, [-10.6, -9], [-10.5, -9.6], .16, WHITE); lights(p, 9.3, 2.5, -.5, 5.95, -10.6); } },
     albatross: { name: 'Albatross', vmax: 128, lift: 46, rate: .075, roll: .85, pitch: .5, r: 4, len: 13, seat: 5, cam: 52, props: [], gear: [[3, -2, .6], [-3, -2, .6], [2.45, -2, .6], [-2.45, -2, .6], [.24, 12, .42], [-.24, 12, .42]],
-      make: (p, c) => { const F = hull([[-20, 5.75, .12], [-17.5, 5.5, .62], [-14, 5.05, 1.3], [-10.5, 4.6, 1.85], [-7.5, 4.36, 2.1], [-4, 4.3, 2.15], [9.5, 4.3, 2.15], [12, 4.22, 2.02], [13.8, 4.05, 1.68], [15.3, 3.85, 1.12], [16.2, 3.74, .62], [16.6, 3.7, .06]]); F.draw(p.body, WHITE, 90);
+      make: (p, c) => { const F = hull(JET); F.draw(p.body, WHITE, 90);
         F.patch(p.body, -19.4, -9.2, 0, 2 * PI, c, 1.003, 24, 36); F.patch(p.body, -9.1, -8.7, 0, 2 * PI, '#b08a2a', 1.003, 2, 36); F.patch(p.body, -8.6, 15.9, -PI + .55, -.55, '#8c9498', 1.003, 50, 18);
         for (let i = 0; i < 42; i++) F.pane(p.glass, 11.4 - i * .53, .25, .12, .29, '#0d1214'); for (const z of [12.1, -11.6, 1.2]) for (const q of [0, 1]) { const a = q ? PI - .62 : -.32, b = q ? PI + .32 : .62; for (const dz of [-.45, .45]) F.patch(p.trim, z + dz - .018, z + dz + .018, a, b, '#3a3e40', 1.005, 1, 8); }
         for (const [a, b] of [[.34, .74], [.8, 1.16], [1.2, 1.55], [1.59, 1.94], [1.98, 2.34], [2.4, 2.8]]) F.patch(p.glass, 13.3 + Math.sin(a) * .12, 14.35, a, b, '#0d1214', 1.007);
         wings(p.body, 1.4, 6, 3.2, 3.62, [-5.4, 4], [-5.2, .1], .92, '#c3c7c8'); wings(p.body, 6, 17, 3.62, 5, [-5.2, .1], [-8.6, -6.7], .56, '#c3c7c8'); wings(p.body, 17, 17.8, 5, 7.1, [-8.6, -6.7], [-10, -9], .2, c);
         for (const s of [-1, 1]) { for (const x of [4.2, 8.6, 11.6]) p.body.ball(s * x, 3.1 + x * .085, -5.4 - Math.max(0, x - 6) * .26, .16, .2, 1.5, '#b4b9bb', 10);
           pod(p.body, s * 6, 2.28, 1, [[-2, .82], [-1, 1.04], [.6, 1.16], [1.8, 1.14], [2.4, 1.06], [2.62, .98]], WHITE); pod(p.chrome, s * 6, 2.28, 1, [[2.4, 1.065], [2.62, .985], [2.66, .94], [2.55, .9], [1.9, .88]], '#c8ccd0'); p.trim.cyl(s * 6, 2.26, 2.85, .9, .9, .04, '#0b0c0d', 28, PI / 2); pod(p.chrome, s * 6, 2.28, 2.9, [[0, .26], [.2, .2], [.42, .02]], '#6a7074'); for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * PI; strut(p.chrome, [s * 6 + Math.cos(a) * .2, 2.28 + Math.sin(a) * .2, 2.94], [s * 6 + Math.cos(a) * .86, 2.28 + Math.sin(a) * .86, 2.98], .035, '#5d6468'); } pod(p.trim, s * 6, 2.28, -1, [[-1.2, .1], [-.4, .42], [.1, .55]], '#4a4744'); foil(p.body, [s * 6, 3.35, -1.6, 2.6], [s * 6, 3.75, -2.8, 1.2], .32, WHITE, true);
-          strut(p.chrome, [s * 2.72, 3.4, -2], [s * 2.72, .6, -2], .13, '#8d9498'); strut(p.chrome, [s * 2.72, 1.6, -2], [s * 1.6, 3, -2], .07, '#8d9498'); }
-        strut(p.chrome, [0, 2.8, 12], [0, .42, 12], .1, '#8d9498'); foil(p.body, [0, 5.9, -19.6, -13.2], [0, 12, -21.6, -18.9], .62, c, true); wings(p.body, .4, 6.6, 5.7, 6.4, [-19.4, -16], [-20.6, -18.9], .36, '#c3c7c8'); lights(p, 17.7, 6, -8.6, 5.75, -20.1); } }
+          if (!p.bare) { strut(p.chrome, [s * 2.72, 3.4, -2], [s * 2.72, .6, -2], .13, '#8d9498'); strut(p.chrome, [s * 2.72, 1.6, -2], [s * 1.6, 3, -2], .07, '#8d9498'); } }
+        if (!p.bare) strut(p.chrome, [0, 2.8, 12], [0, .42, 12], .1, '#8d9498'); foil(p.body, [0, 5.9, -19.6, -13.2], [0, 12, -21.6, -18.9], .62, c, true); wings(p.body, .4, 6.6, 5.7, 6.4, [-19.4, -16], [-20.6, -18.9], .36, '#c3c7c8'); lights(p, 17.7, 6, -8.6, 5.75, -20.1); } }
   };
 
   // tyre with a rounded shoulder, and a five-spoke alloy rim; radius and width are 1
@@ -100,7 +100,7 @@ const Models = (() => {
     for (const s of [-1, 1]) { rim.add(new T.TorusGeometry(.64, .045, 8, 32), '#a9afb2', s * .42, 0, 0, 1, 1, 1, 0, PI / 2); rim.add(new T.CylinderGeometry(.16, .16, .1, 16), '#a9afb2', s * .4, 0, 0, 1, 1, 1, 0, 0, PI / 2); for (let i = 0; i < 5; i++) { const a = i / 5 * 2 * PI; rim.add(new T.BoxGeometry(.07, .52, .15), '#9da4a8', s * .39, Math.cos(a) * .37, Math.sin(a) * .37, 1, 1, 1, a, 0, 0); } } rim.add(new T.CylinderGeometry(.6, .6, .5, 24), '#1d1f21', 0, 0, 0, 1, 1, 1, 0, 0, PI / 2);
     return { tyre: tyre.mesh(mats.trim).geometry, rim: rim.mesh(mats.chrome).geometry }; })();
   function wheel(r, w) { const o = new T.Group(); for (const [g, m] of [[wheelParts.tyre, mats.trim], [wheelParts.rim, mats.chrome]]) { const q = new T.Mesh(g, m); q.castShadow = true; q.receiveShadow = true; o.add(q); } o.scale.set(w, r, r); return o; }
-  function build(spec, colour) { const g = new T.Group(), p = parts(); spec.make(p, colour); for (const [k, m] of [['body', spec.vmax ? mats.hull : mats.car], ['glass', mats.tint], ['trim', mats.trim], ['chrome', mats.chrome], ['lens', mats.lens]]) if (p[k].p.length) g.add(p[k].mesh(m, k !== 'lens')); return g; }
+  function build(spec, colour, skin) { const g = new T.Group(), p = parts(); spec.make(p, colour); for (const [k, m] of [['body', skin || (spec.vmax ? mats.hull : mats.car)], ['glass', mats.tint], ['trim', mats.trim], ['chrome', mats.chrome], ['lens', mats.lens]]) if (p[k].p.length) g.add(p[k].mesh(m, k !== 'lens')); return g; }
 
-  return { CARS, PLANES, build, wheel, strut, curve };
+  return { CARS, PLANES, build, wheel, strut, curve, hull, foil, JET, WHITE };
 })();

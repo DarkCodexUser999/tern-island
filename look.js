@@ -118,6 +118,7 @@ const Look = (() => {
   // LEVEL 2: what a material does with its surface set. set: which one. nk: strength of the slope. tone: how far an object's own colour
   // tints a surface that has a colour of its own, and ref: the brightness that counts as neutral. shift: colour change from object to
   // object. dirt: mud splashed up from the ground. runs: marks left by water. rust: under edges, outdoors. wear: rubbed edges.
+  // inner: below zero on faces the weather cannot reach.
   const f3 = v => v.toFixed(3);
   function real(o) {
     const p = o.pbr, S = Surface.SETS[p.set], extra = p.extra ?? (o.extra || '').replace(/texture2D\(sMap,/g, 'texture2D(uOld,');
@@ -127,7 +128,7 @@ const Look = (() => {
       ${S.shift ? `{float k2=smoothstep(.40,.60,texture2D(uStain,mt*.071).r);vec2 q2=q0+vec2(${S.shift.map(f3)});vec4 a2=texture2D(sMap,q2),b2=texture2D(sNor,q2);sm=mix(sm,a2,k2);sn=mix(sn,b2,k2);}` : ''}
       nm=vec3(sn.xy*2.-1.,0.)*${f3(p.nk ?? 1)};aoT=sn.a;rBase=sn.z+${f3(p.rough ?? 0)};
       vec3 vc=max(vColor.rgb,vec3(.004)),C=${p.flat ? `vec3(.5)*(.80+.30*sm.a)` : 'sm.rgb*sm.rgb'};float h=sm.a,own=${p.flat ? '0.' : S.own};
-      float out1=step(.95,shelter(vG)),side=1.-smoothstep(.45,.8,an.y),up=max(vG.y,0.),fine=g1.a,run=texture2D(uStain,vec2(mt.x*.11,mt.y*.021)).b;
+      float out1=step(.95,shelter(vG)),side=1.-smoothstep(.45,.8,an.y),up=max(vG.y,0.);${p.inner ? `out1*=step(0.,${p.inner});` : ''}float fine=g1.a,run=texture2D(uStain,vec2(mt.x*.11,mt.y*.021)).b;
       ${p.chips !== undefined ? `{float k3=${f3(p.chips)}*out1${p.set === 'paint' ? '*step(.45,hh(vec2(vOb*57.,2.)))' : ''},off=own*(1.-k3);own*=k3;C=mix(C,vec3(.5),1.-k3);nm*=(1.-off)*(.6+.4*k3);rBase-=off*.4;}` : ''}
       vec3 tone=mix(vec3(1.),vc/dot(vc,vec3(.3333)),.5)*pow(dot(vc,vec3(.3333))/${f3(p.ref ?? .3)},${f3(p.tone ?? .35)});
       diffuseColor.rgb*=mix(C*2.,C*${S.own === '1.' ? 'tone' : 'vec3(1.)'}/vc,own);

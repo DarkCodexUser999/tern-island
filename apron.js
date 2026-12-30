@@ -94,12 +94,15 @@ const Apron = (() => {
   }
 
   // ---------- boarding bridge ----------
+  // painted like everything else out here, but the weather only reaches the faces that look away from the passage
+  // (from LEVEL 2 on; below that the bridges wear the same paint as before)
+  const lining = () => { const { mapU, norU, ...o } = mats.solid.userData.o; return Look.surf({ ...o, id: 'bridge', pbr: { ...o.pbr, rust: .35, wear: .4, inner: 'dot(vN3,vP-(abs(vP.x)>20.?vec3(30.*sign(vP.x),6.2,195.2):vec3(0.,1.2,0.)))' } }); };
   // A fixed rotunda, a tunnel that swings and telescopes, and a cab that always faces the aircraft.
   function bridge(scene, { x, z, yaw, L, drop, mouth, live, link }) {
-    const w0 = 2.5, w1 = 2.86, pitch = Math.atan2(drop, L), arm = new T.Group(), slide = new T.Group(), cab = new T.Group(), legs = new T.Group(), fixed = parts(), R = 2.15, Y = 5;
+    const w0 = 2.5, w1 = 2.86, pitch = Math.atan2(drop, L), arm = new T.Group(), slide = new T.Group(), cab = new T.Group(), legs = new T.Group(), fixed = parts(), R = 2.15, Y = 5, shell = bridge.shell ||= lining(), painted = [], coat = g => { g.traverse(o => { if (o.material === mats.solid) painted.push(o); }); return g; };
     // one length of tunnel: floor, roof, solid lower walls and glass above
     const tube = (p, a, b, w, h) => { const c = (a + b) / 2, l = b - a; p.body.box(0, -.16, c, w, .16, l, '#d6d5cf'); p.trim.box(0, 0, c, w - .2, .012, l, '#3b4650'); p.body.box(0, h, c, w + .06, .14, l, WHITE); p.glow.box(0, h - .02, c, .16, .02, l - 1, '#fff3df'); for (const s of [-1, 1]) { const X = s * w / 2; p.body.box(X, 0, c, .07, .86, l, WHITE); p.body.box(X, h - .32, c, .07, .32, l, WHITE); p.pane.box(X, .86, c, .025, h - 1.18, l, '#dcebee'); for (let q = a; q <= b + .01; q += l / Math.round(l / 1.6)) p.chrome.box(X, .8, q, .09, h - 1.1, .07, '#b9bec0'); p.chrome.box(s * (w / 2 - .08), .96, c, .04, .04, l, STEEL); p.trim.box(X + s * .05, -.34, c, .1, .2, l, '#6d7478'); } };
-    const inner = parts(); tube(inner, 1.5, 15.5, w0, 2.42); arm.add(group(inner, mats.solid)); const outer = parts(); tube(outer, L - 16, L - 1.6, w1, 2.66); slide.add(group(outer, mats.solid));
+    const inner = parts(); tube(inner, 1.5, 15.5, w0, 2.42); arm.add(coat(group(inner, mats.solid))); const outer = parts(); tube(outer, L - 16, L - 1.6, w1, 2.66); slide.add(coat(group(outer, mats.solid)));
     // cab: round, with a control desk, a weather hood and a service stair
     { const p = parts(), r = 1.95, wallOf = (a0, a1) => { const n = Math.max(2, Math.round((a1 - a0) / .26)); p.body.skin((i, j) => { const a = lerp(a0, a1, j / n); return [Math.sin(a) * r, -.2 + i * 1.1, Math.cos(a) * r]; }, 1, n, WHITE); p.body.skin((i, j) => { const a = lerp(a0, a1, j / n); return [Math.sin(a) * (r - .05), i * .9, Math.cos(a) * (r - .05)]; }, 1, n, WHITE, { ref: [Math.sin((a0 + a1) / 2) * 9, 0, Math.cos((a0 + a1) / 2) * 9] }); p.pane.skin((i, j) => { const a = lerp(a0, a1, j / n); return [Math.sin(a) * r, .9 + i * 1.5, Math.cos(a) * r]; }, 1, n, '#dcebee'); for (let j = 0; j <= n; j += 2) { const a = lerp(a0, a1, j / n); p.chrome.box(Math.sin(a) * r, .8, Math.cos(a) * r, .06, 1.7, .06, '#b9bec0', a); } };
       p.body.cyl(0, -.2, 0, r, r, .19, '#d6d5cf', 18); p.trim.cyl(0, -.005, 0, r - .06, r - .06, .015, '#3b4650', 18); p.body.cyl(0, 2.42, 0, r + .1, r + .1, .2, WHITE, 18); p.glow.box(0, 2.38, 0, 1, .03, .16, '#fff3df');
@@ -107,7 +110,7 @@ const Apron = (() => {
       // hood reaching to the fuselage
       p.body.box(0, -.18, 2.25, 2.7, .17, 1.5, '#d6d5cf'); p.trim.box(0, -.01, 2.25, 2.5, .015, 1.5, '#2b2f32'); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) p.trim.box(s * (1.36 + (i % 2) * .07), -.15, 1.62 + i * .23, .1, 2.6, .24, '#23272a'); for (let i = 0; i < 6; i++) p.trim.box(0, 2.42 + (i % 2) * .06, 1.62 + i * .23, 2.8, .12, .24, '#23272a'); p.trim.box(0, -.12, 3.0, 2.5, .1, .08, YEL);
       p.trim.rbox(-1.25, .75, .75, .5, .34, .4, '#2b2f32'); p.lens.rbox(-1.25, 1.09, .72, .4, .02, .3, '#3f9a8c');
-      cab.add(group(p, mats.solid)); }
+      cab.add(coat(group(p, mats.solid))); }
     { const p = parts(); for (const s of [-1, 1]) { p.chrome.box(s * 1.75, -3.75, 0, .34, 6.2, .34, STEEL); p.trim.cyl(s * .55, -4.02 + .42 - .2, 0, .42, .42, .4, '#141516', 16, 0, PI / 2); } p.body.box(0, -3.55, 0, 3.8, .34, .5, YEL); p.body.box(0, 2.72, 0, 3.8, .22, .4, WHITE); for (let i = 0; i < 9; i++) p.body.box(-1.7 + i * .42, -3.54, .26, .2, .32, .02, i % 2 ? '#15171a' : YEL);
       const st = 11, X = 2.55; for (let i = 0; i < st; i++) p.chrome.box(X + .0, -.36 - i * .33, 1.4 - i * .31, .8, .04, .28, STEEL); for (const s of [-.42, .42]) for (const h of [0, .95]) p.chrome.box(X + s, -2.05 + h, -.15, .04, .05, 5.1, STEEL, 0, -Math.atan2(.33, .31)); p.chrome.box(2.1, -.2, 1.75, 1.7, .05, .8, STEEL); legs.add(group(p, mats.solid)); }
     slide.add(cab, legs); cab.position.z = L; legs.position.z = L - 5.2; arm.add(slide); arm.position.set(x, Y, z); arm.rotation.order = 'YXZ'; scene.add(arm);
@@ -117,7 +120,8 @@ const Apron = (() => {
       const open = Math.asin(1.34 / R) + .02, gap = live ? .10 : .02, a = wrap(yaw); // leave the tunnel and the link open
       const span = [[open, wrapUp(a - open - gap, open)], [wrapUp(a + open + gap, open), 2 * PI - open]]; for (const [s, e] of span) if (e - s > .1) wall(s, e);
       const z1 = z + R - .15, lz = (z1 + link) / 2, ll = link - z1; p.body.box(x, Y - .2, lz, 2.8, .2, ll, '#d6d5cf'); p.trim.box(x, Y - .003, lz, 2.6, .01, ll, '#3b4650'); p.body.box(x, Y + 2.46, lz, 2.9, .2, ll, WHITE); p.glow.box(x, Y + 2.43, lz, .16, .02, ll - .6, '#fff3df'); for (const s of [-1, 1]) { const X = x + s * 1.36; p.body.box(X, Y, lz, .07, .86, ll, WHITE); p.pane.box(X, Y + .86, lz, .025, 1.4, ll, '#dcebee'); p.body.box(X, Y + 2.2, lz, .07, .3, ll, WHITE); for (const q of [z1, lz, link - .05]) p.chrome.box(X, Y + .8, q, .09, 1.5, .07, '#b9bec0'); solid(X, lz, .16, ll, Y - .3, Y + 2.6); }
-      solid(x, lz, 2.8, ll + .4, Y - .5, Y); solid(x, z, 4.1, 4.1, Y - .5, Y); solid(x, z, 1.2, 1.2, 0, Y - .5); scene.add(group(fixed, mats.solid)); }
+      solid(x, lz, 2.8, ll + .4, Y - .5, Y); solid(x, z, 4.1, 4.1, Y - .5, Y); solid(x, z, 1.2, 1.2, 0, Y - .5); scene.add(coat(group(fixed, mats.solid))); }
+    Level.watch(n => { for (const o of painted) o.material = n >= 2 ? shell : mats.solid; });
     const box = () => solid(x, z, .1, .1, -100, -99), hit = { floor: box(), left: box(), right: box(), cab: box(), back: box(), sideA: box(), sideB: box(), gate: box() }, B = { x, z, e: 1, open: false, pos: new T.Vector3(), was: new T.Vector3(), moved: new T.Vector3() };
     // e: 0 at the aircraft, 1 drawn back
     B.set = e => { B.e = e; const h = yaw + (live ? .10 * smooth(0, .55, e) * live : 0), pull = 6.2 * smooth(.15, 1, e), l = L - pull; arm.rotation.set(pitch, h, 0); slide.position.z = -pull; cab.rotation.set(-pitch * Math.cos(mouth - h), mouth - h, 0); legs.rotation.x = -pitch;

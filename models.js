@@ -100,7 +100,7 @@ const Models = (() => {
     for (const s of [-1, 1]) { rim.add(new T.TorusGeometry(.64, .045, 8, 32), '#a9afb2', s * .42, 0, 0, 1, 1, 1, 0, PI / 2); rim.add(new T.CylinderGeometry(.16, .16, .1, 16), '#a9afb2', s * .4, 0, 0, 1, 1, 1, 0, 0, PI / 2); for (let i = 0; i < 5; i++) { const a = i / 5 * 2 * PI; rim.add(new T.BoxGeometry(.07, .52, .15), '#9da4a8', s * .39, Math.cos(a) * .37, Math.sin(a) * .37, 1, 1, 1, a, 0, 0); } } rim.add(new T.CylinderGeometry(.6, .6, .5, 24), '#1d1f21', 0, 0, 0, 1, 1, 1, 0, 0, PI / 2);
     return { tyre: tyre.mesh(mats.trim).geometry, rim: rim.mesh(mats.chrome).geometry }; })();
   function wheel(r, w) { const o = new T.Group(); for (const [g, m] of [[wheelParts.tyre, mats.trim], [wheelParts.rim, mats.chrome]]) { const q = new T.Mesh(g, m); q.castShadow = true; q.receiveShadow = true; o.add(q); } o.scale.set(w, r, r); return o; }
-  function build(spec, colour, skin) { const g = new T.Group(), p = parts(); spec.make(p, colour); for (const [k, m] of [['body', skin || (spec.vmax ? mats.hull : mats.car)], ['glass', mats.tint], ['trim', mats.trim], ['chrome', mats.chrome], ['lens', mats.lens]]) if (p[k].p.length) g.add(p[k].mesh(m, k !== 'lens')); return g; }
+  function build(spec, colour, skin) { const g = new T.Group(), p = parts(); spec.make(p, colour); for (const [k, m] of [['body', skin || (spec.vmax ? spec.name === 'Albatross' ? mats.hull : mats.hullSmall : mats.car)], ['glass', mats.tint], ['trim', mats.trim], ['chrome', mats.chrome], ['lens', mats.lens]]) if (p[k].p.length) g.add(p[k].mesh(m, k !== 'lens')); return g; }
 
   return { CARS, PLANES, build, wheel, strut, curve, hull, foil, JET, WHITE };
 })();

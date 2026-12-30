@@ -405,6 +405,7 @@
     frames++; slow += real;
     if (slow > 3 && !document.hidden) { const fps = frames / slow; if (auto && settle0++ > 0) { if (was && fps < was * 1.12) { set(tried); auto = false; } else if (fps < 34 && quality > 0) { was = fps; tried = quality; set(quality - 1); } else was = 0; } frames = slow = 0; }
   }
+  Level.watch(n => { if (n >= 2) Surface.bake(R); });
   City.make(scene, pic, grass, { get: () => mapImg, set: c => { mapImg = c; } });
   Travel.make({ me, hero, map: () => mapImg, say, labels, touch: () => touch, quiet: () => sayT <= 0, look: (y, p, snap) => { camYaw = y; camPitch = p; lookIdle = 0; if (snap) camera(.016, true); }, near: n => { cam.near = n; cam.updateProjectionMatrix(); }, clock: s => { const h = ((hour + s / PACE) % 24 + 24) % 24; return `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }, audio: () => ac && !muted ? { ac, master, hiss } : null });
   function start(saved) {

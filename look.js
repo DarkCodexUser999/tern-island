@@ -99,6 +99,7 @@ const Look = (() => {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', only((plain ? 'mat4 bent=bend();' : '') + BENT, '#include <begin_vertex>'));
   }
   const bentShadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); bentShadow.onBeforeCompile = s => bendy(s, true);
+  const SHOW = { colour: 'gl_FragColor=vec4(diffuseColor.rgb,1.);', rough: 'gl_FragColor=vec4(vec3(roughnessFactor),1.);', metal: 'gl_FragColor=vec4(vec3(metalnessFactor),1.);', normal: 'gl_FragColor=vec4(normal*.5+.5,1.);', ao: 'gl_FragColor=vec4(vec3(aoT),1.);' }[Level.asked.get('show')] || '';
   // LEVEL 1: boxes close to the camera get rounded edges. Their texture coordinates run 0 to 1 over each face, so the slope of
   // those against position tells how far this pixel is from the edge in metres, and the light bends over the last bit of it.
   const ROUND = `
@@ -114,21 +115,77 @@ const Look = (() => {
     if (o.coat) { const p = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: o.rough, metalness: o.metal, clearcoat: 1, clearcoatRoughness: .04 }); return wire(p, o); }
     return wire(m, o);
   }
+  // LEVEL 2: what a material does with its surface set. set: which one. nk: strength of the slope. tone: how far an object's own colour
+  // tints a surface that has a colour of its own, and ref: the brightness that counts as neutral. shift: colour change from object to
+  // object. dirt: mud splashed up from the ground. runs: marks left by water. rust: under edges, outdoors. wear: rubbed edges.
+  const f3 = v => v.toFixed(3);
+  function real(o) {
+    const p = o.pbr, S = Surface.SETS[p.set], extra = p.extra ?? (o.extra || '').replace(/texture2D\(sMap,/g, 'texture2D(uOld,');
+    return `
+      ${p.uv || ''}
+      vec2 mt=suv,q0=mt*vec2(${(1 / S.size[0]).toFixed(5)},${(1 / S.size[1]).toFixed(5)});vec4 sm=texture2D(sMap,q0),sn=texture2D(sNor,q0),g1=texture2D(uStain,mt*.047+.13),g2=texture2D(uStain,mt*.0113+.31);
+      ${S.shift ? `{float k2=smoothstep(.40,.60,texture2D(uStain,mt*.071).r);vec2 q2=q0+vec2(${S.shift.map(f3)});vec4 a2=texture2D(sMap,q2),b2=texture2D(sNor,q2);sm=mix(sm,a2,k2);sn=mix(sn,b2,k2);}` : ''}
+      nm=vec3(sn.xy*2.-1.,0.)*${f3(p.nk ?? 1)};aoT=sn.a;rBase=sn.z+${f3(p.rough ?? 0)};
+      vec3 vc=max(vColor.rgb,vec3(.004)),C=${p.flat ? `vec3(.5)*(.80+.30*sm.a)` : 'sm.rgb*sm.rgb'};float h=sm.a,own=${p.flat ? '0.' : S.own};
+      float out1=step(.95,shelter(vG)),side=1.-smoothstep(.45,.8,an.y),up=max(vG.y,0.),fine=g1.a,run=texture2D(uStain,vec2(mt.x*.11,mt.y*.021)).b;
+      ${p.chips !== undefined ? `{float k3=${f3(p.chips)}*out1${p.set === 'paint' ? '*step(.45,hh(vec2(vOb*57.,2.)))' : ''},off=own*(1.-k3);own*=k3;C=mix(C,vec3(.5),1.-k3);nm*=(1.-off)*(.6+.4*k3);rBase-=off*.4;}` : ''}
+      vec3 tone=mix(vec3(1.),vc/dot(vc,vec3(.3333)),.5)*pow(dot(vc,vec3(.3333))/${f3(p.ref ?? .3)},${f3(p.tone ?? .35)});
+      diffuseColor.rgb*=mix(C*2.,C*${S.own === '1.' ? 'tone' : 'vec3(1.)'}/vc,own);
+      diffuseColor.rgb*=1.+(g1.r-.5)*${f3(p.stain ?? .22)}+(g2.r-.5)*${f3((p.stain ?? .22) * .9)}-g2.g*${f3((p.stain ?? .22) * .7)};rBase+=(g1.g-.4)*${f3((p.stain ?? .22) * .3)};
+      {float s1=(hh(vec2(vOb*91.,4.))-.5)*${f3(p.shift ?? .14)},s2=(hh(vec2(vOb*37.,9.))-.5)*${f3((p.shift ?? .14) * .5)};diffuseColor.rgb*=vec3(1.+s1+s2,1.+s1,1.+s1-s2);}
+      float eT=9.,eB=9.,eM=9.;
+      ${o.edge ? `{vec3 px=dFdx(vG),py=dFdy(vG);vec2 ux=dFdx(vW),uy=dFdy(vW);float dt=ux.x*uy.y-ux.y*uy.x;if(vE>.5&&abs(dt)>1e-14){vec3 tu=(px*uy.y-py*ux.y)/dt,tv=(py*ux.x-px*uy.x)/dt;float lu=length(tu),lv=length(tv);
+        eM=min((.5-abs(vW.x-.5))*lu,(.5-abs(vW.y-.5))*lv);if(abs(tv.y)>.7*lv){float v=tv.y>0.?vW.y:1.-vW.y;eB=v*lv;eT=(1.-v)*lv;}}}` : ''}
+      suv*=${(o.scale ?? .5).toFixed(4)};float macro=g1.r;
+      ${extra}
+      ${p.runs ? `{float w=side*out1*${f3(p.runs)}*smoothstep(.25,.95,run);diffuseColor.rgb*=1.-w*.55;}` : ''}
+      ${p.wear ? `{float w=${f3(p.wear)}*(1.-smoothstep(.001,.004+.012*fine,eM))*smoothstep(.46,.60,texture2D(uStain,mt*.9).a)*(1.-smoothstep(12.,26.,length(vViewPosition)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.32,.30)/vc,w);rBase+=w*.25;}` : ''}
+      ${p.rust ? `{float w=${f3(p.rust)}*out1*step(.42,hh(vec2(vOb*23.,6.)))*smoothstep(.42,.66,fine+.18*(run-.5))*clamp(exp(-eB*18.)*1.1+exp(-eT*26.)*.8+exp(-eT*1.7)*side*smoothstep(.62,.95,run)*.9,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.105,.034,.014),vec3(.22,.085,.030),fine)/vc,w);rBase+=w*.5;coatK*=1.-w;}` : ''}
+      ${p.dirt ? `{float w=clamp(${f3(p.dirt)}*out1*(side*exp(-up*${f3(p.rise ?? 1.6)})*(.35+1.1*fine)+.12*g1.g),0.,.85);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.118,.082)*(.75+.5*fine)/vc,w);rBase+=w*(.92-rBase);coatK*=1.-w;}` : ''}`;
+  }
+  // panels, wear and dirt that only an aircraft has, worked out in its own space: +z is the nose, y the height above the ground
+  const HULL = `
+    vec3 hn=normalize(vHn);float nearK=1.-smoothstep(7.,18.,length(vViewPosition)),cv=length(fwidth(hn))/max(length(fwidth(vH)),1e-4);
+    float under=smoothstep(.25,-.70,hn.y),aft=texture2D(uStain,vec2(mt.y*.085,mt.x*.024)).b,aft2=texture2D(uStain,vec2(mt.y*.21,mt.x*.019+.4)).b;
+    // soot, oil and tyre dust drag backwards along the belly and gather low down
+    float low=clamp(under*(.20+.45*smoothstep(.25,.95,aft))+exp(-max(vH.y-uBody.x+uBody.y,0.)*2.2/uBody.y)*.35*fine,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.092,.076)*(.7+.6*fine)/vc,low*.55);rBase+=low*.30;coatK*=1.-low*.75;
+    // thin streaks behind the panel gaps on the sides
+    float st1=smoothstep(.72,.98,aft2)*(1.-abs(hn.z));diffuseColor.rgb*=1.-.16*st1;
+    // the front edges of wings, tail and engine lips are bare metal, kept clean by the wind and pitted by grit
+    float lead=step(.80,hn.z+(fine-.5)*.06)*step(.5,step(uBody.y*1.2,abs(vH.x))+step(uBody.x+uBody.y*1.45,vH.y));if(lead>.5){diffuseColor.rgb=vec3(.60,.61,.63)*(.9+.2*fine)/vc;mAdd=1.;rBase=.20+.25*smoothstep(.5,.75,texture2D(uStain,mt*1.7).a);coatK=0.;}
+    // paint rubbed through to primer on sharp edges
+    float ed=nearK*smoothstep(9.,22.,cv)*smoothstep(.50,.62,texture2D(uStain,mt*1.3).a)*(1.-lead);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.31,.27)/vc,ed*.8);rBase+=ed*.25;coatK*=1.-ed;`;
+  // yc, r: how high the middle of the body is and how thick it is, in metres
+  const BODY = [4.3, 2.15], hullPbr = (yc, r, cut = '') => ({ set: 'hull', nk: .9, stain: .07, shift: 0, env: 1, uv: `vec2 uB=vec2(${yc.toFixed(3)},${r.toFixed(3)});t1=vec3(0,0,1);{vec3 n0=normalize(vHn);float ax=abs(vH.x);${r > 2 ? 'uB.x+=vH.z<-4.?1.45*pow((-4.-vH.z)/16.,1.6):vH.z>9.5?-.6*pow((vH.z-9.5)/7.1,1.7):0.;' : ''}
+      // round the body the panels follow its curve, on wings they run along the span, on the fin and the engines up the side
+      if(ax<uB.y+.12&&vH.y<uB.x+uB.y+.35){vec2 r=vec2(ax,vH.y-uB.x);suv=vec2(vH.z,atan(r.x,-r.y)*uB.y);t2=normalize(vec3(-r.y*(vH.x<0.?-1.:1.),r.x,0.)+1e-5);}
+      else if(abs(n0.x)>.62){suv=vH.zy;t2=vec3(0,1,0);}else{suv=vH.zx+.37;t2=vec3(1,0,0);}}`, extra: `const vec2 uBody=vec2(${yc.toFixed(3)},${r.toFixed(3)});` + cut + HULL }), inHull = { vert: 'varying vec3 vH,vHn;', vary: 'varying vec3 vH,vHn;', vend: 'vH=position;vHn=normal;' };
   const wired = [];
+  // give a material the pictures and numbers of the LEVEL that is showing
+  function finish(m, n) {
+    const o = m.userData.o, p = o.pbr, real = n >= 2, S = p && Surface.sets[p.set]; m.defines.LV = n; m.needsUpdate = true; if (!p) return;
+    o.mapU.value = real ? S.a.texture : o.tex.map; o.norU.value = real ? S.b.texture : o.tex.nor; m.metalness = real ? p.metal ?? 0 : o.metal ?? 0; m.envMapIntensity = real ? p.env ?? 1 : o.env ?? 1;
+  }
   function wire(m, o) {
-    wired.push(m); m.defines = { ...m.defines, LV: Math.min(Level.LEVEL, Level.TOP) };
+    m.userData.o = o; o.mapU = { value: o.tex.map }; o.norU = { value: o.tex.nor }; wired.push(m); m.defines = { ...m.defines }; finish(m, Math.min(Level.LEVEL, Level.TOP));
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { sMap: { value: o.tex.map }, sNor: { value: o.tex.nor }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, uLow: U.low, uGain: U.gain, uSun: U.dir, ...(o.uniforms || {}) });
+      Object.assign(s.uniforms, { sMap: o.mapU, sNor: o.norU, uOld: { value: o.tex.map }, uStain: { value: Surface.stain.texture }, uNight: uni.night, uTime: uni.time, uHead: uni.head, uAim: uni.aim, uBeam: uni.beam, uLow: U.low, uGain: U.gain, uSun: U.dir, ...(o.uniforms || {}) });
       if (o.skin) { bendy(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor*=aTint;vWho=aWho;'); }
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;varying float vE;${o.vert || ''}`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${o.skin ? 'varying vec4 vWho;' : 'attribute float seed;'}attribute vec2 wuv;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed;varying vec3 vG,vNG;varying float vE,vOb;${o.vert || ''}`)
         .replace('#include <fog_vertex>', `#include <fog_vertex>
           vec4 lp=vec4(transformed,1.);vec3 ln=objectNormal;
           #ifdef USE_INSTANCING
           lp=instanceMatrix*lp;ln=mat3(instanceMatrix)*ln;
           #endif
-          vP=${o.skin ? 'position' : o.local ? 'transformed' : 'lp.xyz'};vN3=normalize(${o.skin ? 'normal' : o.local ? 'objectNormal' : 'ln'});vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=${o.skin ? 'aWho.x' : 'abs(seed)'};vE=${o.skin ? '0.' : 'step(seed,-1e-9)'};${o.vend || ''}`);
+          vP=${o.skin ? 'position' : o.local ? 'transformed' : 'lp.xyz'};vN3=normalize(${o.skin ? 'normal' : o.local ? 'objectNormal' : 'ln'});vG=(modelMatrix*lp).xyz;vNG=normalize(mat3(modelMatrix)*ln);vW=wuv;vSeed=${o.skin ? 'aWho.x' : 'abs(seed)'};vE=${o.skin ? '0.' : 'step(seed,-1e-9)'};${o.vend || ''}
+          #ifdef USE_INSTANCING
+          vOb=fract(dot(instanceMatrix[3].xyz,vec3(.1371,.7313,.4197)));
+          #else
+          vOb=fract(vSeed*.618);
+          #endif
+          `);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D sMap,sNor;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed,vE;${o.vary || ''}${o.skin ? 'varying vec4 vWho;' : ''}
+        uniform sampler2D sMap,sNor,uOld,uStain;uniform float uNight,uTime;uniform mat3 normalMatrix;varying vec3 vP,vN3;varying vec2 vW;varying float vSeed,vE,vOb;${o.vary || ''}${o.skin ? 'varying vec4 vWho;' : ''}
         float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}${LAMPS}${o.head || ''}`)
         .replace('#include <map_fragment>', `
           vec3 an=abs(vN3),t1,t2;vec2 suv;float rAdd=0.,mAdd=0.,bumpK=1.;vec3 glowAdd=vec3(0.);
@@ -136,70 +193,110 @@ const Look = (() => {
           else if(an.x>an.z){suv=vP.zy;t1=vec3(0,0,1);t2=vec3(0,1,0);}
           else{suv=vP.xy;t1=vec3(1,0,0);t2=vec3(0,1,0);}
           ${o.uv || ''}
+          float aoT=1.,rBase=0.,coatK=1.;
+          #if LV>=2 && ${o.pbr ? 1 : 0}
+          ${o.pbr ? 'vec3 nm;' + real(o) : ''}
+          #else
           suv*=${(o.scale ?? .5).toFixed(4)};
           vec4 sm=texture2D(sMap,suv);float macro=texture2D(sMap,suv*.071+.37).a;
           diffuseColor.rgb*=mix(vec3(1.),sm.rgb*2.,${(o.tint ?? 1).toFixed(3)})*(1.+(macro-.5)*${(o.macro ?? .3).toFixed(3)});
           vec3 nm=texture2D(sNor,suv).xyz*2.-1.;
-          ${o.extra || ''}`)
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(roughness+(.5-sm.a)*${(o.rv ?? .15).toFixed(3)}+rAdd,.03,1.);`)
-        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=clamp(metalness+mAdd,0.,1.);')
-        .replace('#include <normal_fragment_maps>', `normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);${o.edge ? ROUND : ''}`)
+          ${o.extra || ''}
+          #if LV>=2
+          aoT=clamp(.62+.76*sm.a,0.,1.);
+          #endif
+          #endif`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          #if LV>=2
+          diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.004),vec3(.8));
+          #endif`)
+        .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(roughness+(.5-sm.a)*${(o.rv ?? .15).toFixed(3)}+rAdd,.03,1.);
+          #if LV>=2 && ${o.pbr ? 1 : 0}
+          roughnessFactor=clamp(rBase+rAdd,.04,1.);
+          #endif`)
+        .replace('#include <metalnessmap_fragment>', `float metalnessFactor=clamp(metalness+mAdd,0.,1.);
+          #if LV>=2
+          metalnessFactor=step(.5,metalness+mAdd);
+          #endif`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          #if LV>=2 && defined(USE_CLEARCOAT)
+          material.clearcoat*=coatK;
+          #endif`)
+        .replace('#include <normal_fragment_maps>', `
+          #if LV>=2 && ${o.pbr ? 1 : 0}
+          normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*bumpK);
+          #else
+          normal=normalize(normal+normalMatrix*(t1*nm.x+t2*nm.y)*${(o.bump ?? .6).toFixed(3)}*bumpK);
+          #endif
+          ${o.edge ? ROUND : ''}`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-          float sh1=shelter(vG),rs1=roofSun(vG,length(vViewPosition));reflectedLight.directDiffuse*=rs1;reflectedLight.directSpecular*=rs1;reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,vec3(.30,.55,.15))),reflectedLight.indirectDiffuse,.58)*sh1;reflectedLight.indirectSpecular*=mix(1.,sh1,.7);`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG));if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;');
+          float sh1=shelter(vG),rs1=roofSun(vG,length(vViewPosition));reflectedLight.directDiffuse*=rs1;reflectedLight.directSpecular*=rs1;reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,vec3(.30,.55,.15))),reflectedLight.indirectDiffuse,.58)*sh1;reflectedLight.indirectSpecular*=mix(1.,sh1,.7);
+          #if LV>=2
+          reflectedLight.indirectDiffuse*=aoT;reflectedLight.indirectSpecular*=mix(1.,aoT,.8);reflectedLight.directDiffuse*=mix(1.,aoT,.35);
+          #endif`)
+        .replace('#include <emissivemap_fragment>', `
+          #if LV>=2
+          totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG))*aoT;
+          #else
+          totalEmissiveRadiance+=glowAdd+diffuseColor.rgb*hall(vG,normalize(vNG));
+          #endif
+          if(uNight>.01)totalEmissiveRadiance+=diffuseColor.rgb*lamps(vG,normalize(vNG))*uNight;`)
+        // for checking: ?show=colour, rough, metal, normal or ao paints that one map instead of the lit surface
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${SHOW}`);
     };
     m.customProgramCacheKey = () => o.id; return m;
   }
   const mats = {
-    solid: surf({ id: 'solid', edge: true, tex: tex.plaster, scale: .6, rough: .62, bump: .22, tint: .6, macro: .16 }),
-    wall: surf({ id: 'wall', edge: true, tex: tex.plaster, scale: .38, rough: .9, bump: .5, extra: `
+    solid: surf({ id: 'solid', pbr: { set: 'paint', nk: .8, stain: .12, chips: 1, runs: .12, rust: .8, wear: .7, dirt: .5 }, edge: true, tex: tex.plaster, scale: .6, rough: .62, bump: .22, tint: .6, macro: .16 }),
+    wall: surf({ id: 'wall', pbr: { set: 'plaster', chips: 1, stain: .30, runs: .30, wear: .35, dirt: .85, rise: 1.3 }, edge: true, tex: tex.plaster, scale: .38, rough: .9, bump: .5, extra: `
       if(an.y<.5){float st=texture2D(sMap,vec2(suv.x*1.7,suv.y*.06)).a;diffuseColor.rgb*=1.-smoothstep(.5,.85,st)*.22;diffuseColor.rgb*=.68+.32*smoothstep(0.,2.2,vP.y+sm.a*.8);}` }),
-    brick: surf({ id: 'brick', edge: true, tex: tex.brick, scale: .55, rough: .92, bump: .8, macro: .4, extra: 'if(an.y<.5)diffuseColor.rgb*=.7+.3*smoothstep(0.,2.,vP.y);' }),
-    tile: surf({ id: 'tile', tex: tex.tile, scale: .42, rough: .85, bump: .9, macro: .55, uv: 'if(an.x>an.z){suv=vec2(vP.z,-vP.x*sign(vN3.x)*1.12);t1=vec3(0,0,1);t2=vec3(-sign(vN3.x),0,0);}else{suv=vec2(vP.x,-vP.z*sign(vN3.z)*1.12);t1=vec3(1,0,0);t2=vec3(0,0,-sign(vN3.z));}' }),
-    shell: surf({ id: 'shell', tex: tex.plaster, scale: .3, rough: .38, metal: .55, bump: .12, tint: .5, side: T.DoubleSide, extra: 'float sc=vW.y*30.,sw=fwidth(sc);float sf=abs(fract(sc)-.5);float seam=smoothstep(.44,.49,sf)*(1.-smoothstep(.12,.4,sw));diffuseColor.rgb*=1.-seam*.4;' }),
-    ground: surf({ id: 'asphalt', tex: tex.asphalt, scale: .42, rough: .9, bump: .75, macro: .5, rv: .3, side: T.DoubleSide, extra: `
+    brick: surf({ id: 'brick', pbr: { set: 'brick', stain: .30, runs: .30, dirt: .6, shift: .16 }, edge: true, tex: tex.brick, scale: .55, rough: .92, bump: .8, macro: .4, extra: 'if(an.y<.5)diffuseColor.rgb*=.7+.3*smoothstep(0.,2.,vP.y);' }),
+    tile: surf({ id: 'tile', pbr: { set: 'tile', stain: .30 }, tex: tex.tile, scale: .42, rough: .85, bump: .9, macro: .55, uv: 'if(an.x>an.z){suv=vec2(vP.z,-vP.x*sign(vN3.x)*1.12);t1=vec3(0,0,1);t2=vec3(-sign(vN3.x),0,0);}else{suv=vec2(vP.x,-vP.z*sign(vN3.z)*1.12);t1=vec3(1,0,0);t2=vec3(0,0,-sign(vN3.z));}' }),
+    shell: surf({ id: 'shell', pbr: { set: 'paint', nk: .4, stain: .16, chips: 0, shift: 0 }, tex: tex.plaster, scale: .3, rough: .38, metal: .55, bump: .12, tint: .5, side: T.DoubleSide, extra: 'float sc=vW.y*30.,sw=fwidth(sc);float sf=abs(fract(sc)-.5);float seam=smoothstep(.44,.49,sf)*(1.-smoothstep(.12,.4,sw));diffuseColor.rgb*=1.-seam*.4;' }),
+    ground: surf({ id: 'asphalt', pbr: { set: 'asphalt', ref: .048, tone: .30, stain: .30, shift: 0 }, tex: tex.asphalt, scale: .42, rough: .9, bump: .75, macro: .5, rv: .3, side: T.DoubleSide, extra: `
       float b1=texture2D(sMap,vP.xz*.011).a,b2=texture2D(sMap,vP.xz*.053+.2).a;diffuseColor.rgb*=.78+.5*b1;
       float ck=abs(texture2D(sMap,vP.xz*.019+texture2D(sMap,vP.xz*.11).a*.02).a-.5);diffuseColor.rgb*=1.-.45*(1.-smoothstep(.0,.006,ck))*step(.5,b2);
       if(abs(vP.z)<23.&&abs(vP.x)<470.){float s=texture2D(sMap,vec2(vP.x*.004,vP.z*.13)).a;float tz=smoothstep(130.,260.,abs(vP.x))*(1.-smoothstep(380.,440.,abs(vP.x)));float lane=exp(-pow((abs(vP.z)-3.6)/2.6,2.));float rb=tz*lane*smoothstep(.3,.7,s);diffuseColor.rgb*=1.-.62*rb;rAdd-=.22*rb;
         float jl=smoothstep(.485,.497,abs(fract(vP.z/7.6)-.5));diffuseColor.rgb*=1.-.3*jl;}
       rAdd-=smoothstep(.62,.8,b2)*.12;` }),
-    slab: surf({ id: 'slab', tex: tex.concrete, scale: .3, rough: .88, bump: .4, macro: .35, side: T.DoubleSide, uniforms: { grid: { value: 6 } }, extra: `
+    slab: surf({ id: 'slab', pbr: { set: 'apron', ref: .30, tone: .40, stain: .30, shift: .05 }, tex: tex.concrete, scale: .3, rough: .88, bump: .4, macro: .35, side: T.DoubleSide, uniforms: { grid: { value: 6 } }, extra: `
       if(an.y>.5){vec2 q=vP.xz/6.;vec2 e=abs(fract(q)-.5)*6.;float w=max(.03,length(fwidth(vP.xz))*.7);float j=smoothstep(3.-w*1.6,3.-w*.4,max(e.x,e.y));diffuseColor.rgb*=(1.-j*.42*min(1.,.05/w*1.6))*(.9+.2*hh(floor(q)));
       float ol=texture2D(sMap,vP.xz*.021+.6).a;float o2=smoothstep(.66,.84,ol);diffuseColor.rgb*=1.-.35*o2;rAdd-=.25*o2;}` }),
-    pave: surf({ id: 'pave', tex: tex.concrete, scale: .5, rough: .9, bump: .5, macro: .3, extra: `
+    pave: surf({ id: 'pave', pbr: { set: 'pave', ref: .30, tone: .35, stain: .26, shift: 0, extra: 'if(an.y>.5)diffuseColor.rgb*=mix(1.,.90+.20*hh(floor(vP.xz/.4)),1.-smoothstep(.2,1.,length(fwidth(vP.xz/.4))));' }, tex: tex.concrete, scale: .5, rough: .9, bump: .5, macro: .3, extra: `
       if(an.y>.5){vec2 q=vP.xz/.6;vec2 e=abs(fract(q)-.5);float w=length(fwidth(q));float j=smoothstep(.46,.49,max(e.x,e.y))*(1.-smoothstep(.15,.6,w));diffuseColor.rgb*=(1.-.35*j)*mix(1.,.9+.2*hh(floor(q)),1.-smoothstep(.2,1.,w));}` }),
-    paint: surf({ id: 'paint', tex: tex.asphalt, scale: .42, rough: .7, bump: .4, tint: .35, alpha: true, side: T.DoubleSide, extra: 'float wr=texture2D(sMap,vP.xz*.21).a*.6+sm.a*.5;diffuseColor.a*=smoothstep(.2,.42,wr)*.92;' }),
+    paint: surf({ id: 'paint', pbr: { set: 'asphalt', flat: true, nk: .7, rough: -.28, stain: .20, shift: 0 }, tex: tex.asphalt, scale: .42, rough: .7, bump: .4, tint: .35, alpha: true, side: T.DoubleSide, extra: 'float wr=texture2D(sMap,vP.xz*.21).a*.6+sm.a*.5;diffuseColor.a*=smoothstep(.2,.42,wr)*.92;' }),
     // each pane draws its own frame, glazing bar, blind and room light
-    window: surf({ id: 'window', tex: tex.plaster, scale: .8, rough: .08, bump: .02, tint: .2, macro: 0, rv: 0, env: 1.25, extra: `
+    window: surf({ id: 'window', pbr: { set: 'glass', env: 1.9, stain: 0, shift: .06 }, tex: tex.plaster, scale: .8, rough: .08, bump: .02, tint: .2, macro: 0, rv: 0, env: 1.25, extra: `
       vec2 w=vW;float fr=max(step(w.x,.07)+step(.93,w.x),step(w.y,.06)+step(.94,w.y));fr=max(fr,step(abs(w.x-.5),.022));fr=max(fr,step(abs(w.y-.68),.018));fr=min(fr,1.);
       float r1=hh(vec2(vSeed,1.3)),r2=hh(vec2(vSeed,7.7));float bl=step(1.-r1*.75,w.y)*step(.35,r2);
       vec3 gl=mix(vec3(.035,.05,.055),vec3(.34,.32,.28),bl*.75);diffuseColor.rgb=mix(gl,vec3(.62,.61,.57),fr);
       rAdd+=fr*.5+bl*.05;mAdd+=(1.-fr)*(1.-bl)*.35;bumpK=.6;
       float lit=step(.56,hh(vec2(vSeed,3.1)))*uNight*(1.-fr);glowAdd=mix(vec3(1.,.62,.3),vec3(1.,.8,.58),r2)*lit*(1.1+bl*.5)*(.6+.5*w.y);` }),
-    curtain: surf({ id: 'curtain', tex: tex.plaster, scale: .3, rough: .05, metal: .55, bump: .015, tint: .1, macro: 0, rv: 0, env: 1.3, extra: 'glowAdd=vec3(1.,.75,.45)*uNight*.8;' }),
-    car: surf({ id: 'car', tex: tex.plaster, scale: .9, rough: .34, metal: .35, bump: .008, tint: .08, macro: .05, rv: .05, coat: true }),
-    hull: surf({ id: 'hull', tex: tex.plaster, scale: .5, rough: .3, metal: .15, bump: .02, tint: .22, macro: .1, rv: .1, coat: true, extra: 'vec2 pl=abs(fract(vec2(vP.z/1.25,(vP.y+abs(vP.x))/.9))-.5);float pn=max(smoothstep(.488,.497,pl.x),smoothstep(.488,.497,pl.y)*.6);diffuseColor.rgb*=1.-pn*.2*(1.-smoothstep(25.,90.,length(vViewPosition)));' }),
-    trim: surf({ id: 'trim', tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
-    chrome: surf({ id: 'chrome', tex: tex.plaster, scale: 1, rough: .2, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
-    tint: surf({ id: 'tint', tex: tex.plaster, scale: .5, rough: .05, metal: .3, bump: 0, tint: 0, macro: 0, rv: 0, env: 1.3, extra: 'glowAdd=vec3(1.,.72,.42)*uNight*.05;' }),
+    curtain: surf({ id: 'curtain', pbr: { set: 'glass', env: 2.2, stain: 0, shift: 0 }, tex: tex.plaster, scale: .3, rough: .05, metal: .55, bump: .015, tint: .1, macro: 0, rv: 0, env: 1.3, extra: 'glowAdd=vec3(1.,.75,.45)*uNight*.8;' }),
+    car: surf({ id: 'car', pbr: { set: 'paint', nk: .12, rough: -.12, stain: .04, chips: 0, shift: 0, dirt: .9, rise: 4.2 }, tex: tex.plaster, scale: .9, rough: .34, metal: .35, bump: .008, tint: .08, macro: .05, rv: .05, coat: true }),
+    hull: surf({ id: 'hull', pbr: hullPbr(...BODY), ...inHull, tex: tex.plaster, scale: .5, rough: .3, metal: .15, bump: .02, tint: .22, macro: .1, rv: .1, coat: true, extra: 'vec2 pl=abs(fract(vec2(vP.z/1.25,(vP.y+abs(vP.x))/.9))-.5);float pn=max(smoothstep(.488,.497,pl.x),smoothstep(.488,.497,pl.y)*.6);diffuseColor.rgb*=1.-pn*.2*(1.-smoothstep(25.,90.,length(vViewPosition)));' }),
+    hullSmall: surf({ id: 'hullSmall', pbr: hullPbr(1.9, .95), ...inHull, tex: tex.plaster, scale: .5, rough: .3, metal: .15, bump: .02, tint: .22, macro: .1, rv: .1, coat: true, extra: 'vec2 pl=abs(fract(vec2(vP.z/1.25,(vP.y+abs(vP.x))/.9))-.5);float pn=max(smoothstep(.488,.497,pl.x),smoothstep(.488,.497,pl.y)*.6);diffuseColor.rgb*=1.-pn*.2*(1.-smoothstep(25.,90.,length(vViewPosition)));' }),
+    trim: surf({ id: 'trim', pbr: { set: 'rubber', stain: .10, shift: .05, dirt: .35, rise: 3 }, tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
+    chrome: surf({ id: 'chrome', pbr: { set: 'metal', metal: 1, nk: .5, rough: -.08, stain: .06, shift: 0 }, tex: tex.plaster, scale: 1, rough: .2, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
+    tint: surf({ id: 'tint', pbr: { set: 'glass', env: 2, stain: 0, shift: 0 }, tex: tex.plaster, scale: .5, rough: .05, metal: .3, bump: 0, tint: 0, macro: 0, rv: 0, env: 1.3, extra: 'glowAdd=vec3(1.,.72,.42)*uNight*.05;' }),
     lens: surf({ id: 'lens', tex: tex.plaster, scale: 3, rough: .1, bump: .1, tint: 0, macro: 0, extra: 'glowAdd=vColor.rgb*(.12+uNight*3.2);' }),
-    cloth: surf({ id: 'cloth', tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
+    cloth: surf({ id: 'cloth', pbr: { set: 'cloth', stain: .16 }, tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
     skin: surf({ id: 'skin', tex: tex.cloth, scale: 4, rough: .52, bump: .1, tint: .15, macro: .1 }),
     // the "local" ones are for shapes drawn many times over: people, luggage, wheels, seats
-    fabric: surf({ id: 'fabric', local: true, tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
+    fabric: surf({ id: 'fabric', pbr: { set: 'cloth', stain: .16 }, local: true, tex: tex.cloth, scale: 3.4, rough: .88, bump: .5, tint: .8, macro: .2 }),
     flesh: surf({ id: 'flesh', local: true, tex: tex.cloth, scale: 5, rough: .5, bump: .07, tint: .12, macro: .08, extra: 'glowAdd=vColor.rgb*vec3(.030,.010,.006)*(1.-uNight*.6);' }),
     hair: surf({ id: 'hair', local: true, tex: tex.strands, scale: 1, rough: .5, rv: .3, bump: .75, tint: 1, macro: 0, uv: 'suv=vec2(vW.x*1.5,vW.y*.35);' }),
     eye: surf({ id: 'eye', local: true, tex: tex.plaster, scale: 3, rough: .1, bump: 0, tint: 0, macro: 0, rv: 0 }),
     gear: surf({ id: 'gear', local: true, tex: tex.cloth, scale: 4, rough: .6, bump: .16, tint: .4, macro: .1 }),
     viz: surf({ id: 'viz', local: true, tex: tex.cloth, scale: 5, rough: .8, bump: .4, tint: .5, macro: .1, extra: 'glowAdd=vColor.rgb*(.10+uNight*.12);' }),
     glow: surf({ id: 'glow', local: true, tex: tex.plaster, scale: 3, rough: .3, bump: 0, tint: 0, macro: 0, extra: 'glowAdd=vColor.rgb*(.9+uNight*2.2);' }),
-    luggage: surf({ id: 'luggage', local: true, tex: tex.plaster, scale: 2, rough: .42, metal: .08, bump: .1, tint: .3, macro: .15 }),
-    rubber: surf({ id: 'rubber', local: true, tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
-    alloy: surf({ id: 'alloy', local: true, tex: tex.plaster, scale: 1, rough: .22, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
-    wood: surf({ id: 'wood', edge: true, tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
+    luggage: surf({ id: 'luggage', pbr: { set: 'paint', nk: .5, stain: .12, chips: .6, dirt: .3 }, local: true, tex: tex.plaster, scale: 2, rough: .42, metal: .08, bump: .1, tint: .3, macro: .15 }),
+    rubber: surf({ id: 'rubber', pbr: { set: 'rubber', stain: .10, shift: .05, dirt: .3, rise: 3 }, local: true, tex: tex.asphalt, scale: 2.5, rough: .72, bump: .12, tint: .3, macro: .1 }),
+    alloy: surf({ id: 'alloy', pbr: { set: 'metal', metal: 1, nk: .5, rough: -.05, stain: .06, shift: 0 }, local: true, tex: tex.plaster, scale: 1, rough: .22, metal: 1, bump: .01, tint: .1, macro: 0, rv: .05 }),
+    wood: surf({ id: 'wood', pbr: { set: 'wood', stain: .20, wear: .3 }, edge: true, tex: tex.wood, scale: 1, rough: .52, bump: .35, macro: .22 }),
     // conveyor rubber: ribs travel along the strip, whose second texture coordinate is in metres
     belt: surf({ id: 'belt', tex: tex.cloth, scale: 3, rough: .7, bump: .3, tint: .5, extra: 'float rb=abs(fract((vW.y-uTime*.5)*2.5)-.5);float rw=fwidth(vW.y*2.5);diffuseColor.rgb*=1.+1.6*smoothstep(.47-rw,.49,rb)*(1.-smoothstep(.2,.7,rw));' }),
-    satin: surf({ id: 'satin', edge: true, tex: tex.plaster, scale: 1, rough: .34, metal: .85, bump: .015, tint: .15, macro: .05, rv: .1 }),
+    satin: surf({ id: 'satin', pbr: { set: 'metal', metal: 1, stain: .12, wear: 0, dirt: .4 }, edge: true, tex: tex.plaster, scale: 1, rough: .34, metal: .85, bump: .015, tint: .15, macro: .05, rv: .1 }),
     // ceiling coffers: the first spare number is how much a face glows, the second how that changes after dark
     coffer: surf({ id: 'coffer', tex: tex.plaster, scale: .5, rough: .6, bump: .05, tint: .2, macro: .05, extra: 'glowAdd=vColor.rgb*vW.x*max(0.,1.+uNight*vW.y);' }),
     // the same pattern painted on, for columns too far away to need real recesses
@@ -240,7 +337,7 @@ const Look = (() => {
   // LEVEL 1: whole buildings as single boxes. The windows are worked out per pixel from the size of the box, in the same bays and
   // storeys that the separate frames, sills and wall panels are placed by, so the simple version carries on where those stop.
   const BAY = 3.3, STOREY = 3.2, SKIN = .16;   // SKIN: how far the wall panels stand in front of the box
-  const facade = (id, half, low, high, extra = '') => surf({ id, tex: tex.plaster, scale: .38, rough: .9, bump: .4,
+  const facade = (id, half, low, high, extra = '') => surf({ id, pbr: { set: 'plaster', stain: .30, runs: 0, dirt: .5, rise: 1.3, env: 1.3 }, tex: tex.plaster, scale: .38, rough: .9, bump: .4,
     vert: 'varying vec3 vL,vD,vF;varying float vR;', vary: 'varying vec3 vL,vD,vF;varying float vR;',
     vend: `
       #ifdef USE_INSTANCING
@@ -267,10 +364,12 @@ const Look = (() => {
   mats.shop = facade('shop', '.24', '(fl<.5?.15:.95)', '(fl<.5?2.45:2.35)', `if(fl<.5){float sh=step(.4,hh(cell+9.));vec3 slat=mix(vec3(.10,.17,.20),vec3(.27,.27,.25),step(.5,r1));room=mix(vec3(.10,.075,.05),slat*(.8+.3*step(.5,fract(q.y*9.))),sh);hw=.42*bw;win=smoothstep(-wu,wu,hw-abs(q.x))*smoothstep(-wv,wv,q.y-.12)*smoothstep(-wv,wv,2.45-q.y);bar=0.;rAdd+=win*.8;r2*=1.-sh*.6;}`);
   mats.office = facade('office', '.485', '(fl<.5?.1:.62)', '3.12', 'room=mix(vec3(.022,.040,.050),vec3(.10,.12,.12),step(.7,r1)*.6);');
   // corrugated sheet: ridges every 7.5 cm run down the slope, and rust gathers along the lower edge
-  mats.sheet = surf({ id: 'sheet', tex: tex.plaster, scale: .4, rough: .62, bump: .25, side: T.DoubleSide, extra: `
+  mats.sheet = surf({ id: 'sheet', pbr: { set: 'paint', nk: .6, stain: .25, chips: 1, runs: .4, rust: 1, dirt: .3 }, tex: tex.plaster, scale: .4, rough: .62, bump: .25, side: T.DoubleSide, extra: `
     float cu=vW.x*vW.y*0.+((an.x>an.z)?vP.z:vP.x)*13.33,cw=fwidth(cu),rd=sin(cu*6.2832)*(1.-smoothstep(.25,.7,cw));diffuseColor.rgb*=1.+rd*.16;nm.x+=cos(cu*6.2832)*2.2*(1.-smoothstep(.2,.6,cw))*step(an.x,an.z+1e-3);
     float ru=smoothstep(.52,.78,texture2D(sMap,vP.xz*.16+vP.y*.1).a);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.065,.03)/max(vColor.rgb,vec3(.05)),ru*.7);rAdd+=ru*.3;` });
-  Level.watch(n => { n = Math.min(n, Level.TOP); for (const m of wired) if (m.defines.LV !== n) { m.defines.LV = n; m.needsUpdate = true; } });
+  Level.watch(n => { n = Math.min(n, Level.TOP); const real = n >= 2;
+    for (const m of wired) if (m.defines.LV !== n) finish(m, n);
+    mats.glass.metalness = real ? 0 : .1; for (const t of Object.values(tex)) for (const k of ['map', 'nor']) { const a = real ? 16 : 8; if (t[k].anisotropy !== a) { t[k].anisotropy = a; t[k].needsUpdate = true; } } });
 
   // ---------- sky ----------
   const U = { top: { value: new T.Color() }, low: { value: new T.Color() }, glow: { value: new T.Color() }, dir: { value: new T.Vector3(0, 1, 0) }, night: uni.night, t: uni.time, gain: { value: 1 } };
@@ -294,7 +393,7 @@ const Look = (() => {
         #include <colorspace_fragment>
       }` });
   // polished granite: mirrors the ceiling, columns and windows, and catches the coloured glass overhead
-  mats.hall = surf({ id: 'hall', tex: tex.terrazzo, scale: .55, rough: .3, rv: .05, bump: .015, macro: .1, env: .3, uniforms: { uV1: uni.v1, uGlow: U.glow }, head: `uniform float uV1;uniform vec3 uGlow;
+  mats.hall = surf({ id: 'hall', pbr: { set: 'terrazzo', nk: .4, stain: .06, shift: 0, env: .3 }, tex: tex.terrazzo, scale: .55, rough: .3, rv: .05, bump: .015, macro: .1, env: .3, uniforms: { uV1: uni.v1, uGlow: U.glow }, head: `uniform float uV1;uniform vec3 uGlow;
     vec3 lens(vec2 h){float x=abs(h.x);if(x<2.||x>74.||h.y<202.2||h.y>289.8)return vec3(0.);
       float cx=x<26.?14.:x<50.?38.:62.,cz=h.y<231.?216.:h.y<261.?246.:276.;if(abs(h.y-cz)>13.8)return vec3(0.);
       vec2 d=vec2(h.x-sign(h.x)*cx,h.y-cz);float r=length(d);if(r<4.5)return vec3(0.);
@@ -445,5 +544,5 @@ const Look = (() => {
           float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*c*(3.-2.*c),.22);vec2 q=u-.5;c*=1.-dot(q,q)*.34;gl_FragColor=vec4(c,1.);}` })));
     return { comp, ao, bloom, hide, size(r) { comp.setPixelRatio(r); comp.setSize(innerWidth, innerHeight); } };
   }
-  return { bentShadow, surf, tex, mats, signs, uni, U, BAY, STOREY, SKIN, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
+  return { bentShadow, surf, tex, mats, signs, uni, U, BAY, STOREY, SKIN, BODY, hullPbr, inHull, wired, sky, daylight, makeSea, makeGrass, foliage, treeShape, picture };
 })();

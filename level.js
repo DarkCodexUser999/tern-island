@@ -1,7 +1,7 @@
 // The LEVEL number that every visual upgrade hangs on, and the fixed seeds behind every random choice.
 const Level = (() => {
   // 0 is how the game first looked. Each number above it adds one more layer of realism. Keys 0 to 9 switch it live.
-  const NAMES = ['how the game first looked', 'a full world'], TOP = NAMES.length - 1, asked = new URLSearchParams(location.search), heard = [];
+  const NAMES = ['how the game first looked', 'a full world', 'real materials'], TOP = NAMES.length - 1, asked = new URLSearchParams(location.search), heard = [];
   const fit = n => Math.max(0, Math.min(9, Math.round(n)));
   let LEVEL = asked.has('level') ? fit(+asked.get('level') || 0) : TOP;
   return {

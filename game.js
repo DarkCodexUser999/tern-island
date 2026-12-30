@@ -1,4 +1,4 @@
-// Tern Island: player, vehicles, flight, traffic, sky and screen.
+// CSMIA Simulator: player, vehicles, flight, traffic, sky and screen.
 {
   const T = THREE, W = World, { Mesher, mats, C, SEA, clamp, lerp, smooth } = W;
   const $ = id => document.getElementById(id);
@@ -157,7 +157,7 @@
     if (!playing) return;
     if (Travel.use()) return; if (me.mode === 'foot') {
       if (me.chute) return; const v = nearest(); if (!v) return;
-      if (v.ai) { traffic.splice(traffic.indexOf(v), 1); delete v.ai; const x = v.pos.x + Math.cos(v.yaw) * 2.6, z = v.pos.z - Math.sin(v.yaw) * 2.6; const p = local(x, z, [[x, z], [x + 8, z + 8], [x - 6, z + 5]]); p.wait = 3; say('The driver hands you the keys. Every car on Tern Island is shared.', 4); }
+      if (v.ai) { traffic.splice(traffic.indexOf(v), 1); delete v.ai; const x = v.pos.x + Math.cos(v.yaw) * 2.6, z = v.pos.z - Math.sin(v.yaw) * 2.6; const p = local(x, z, [[x, z], [x + 8, z + 8], [x - 6, z + 5]]); p.wait = 3; say('The driver hands you the keys. Every car here is shared.', 4); }
       me.mode = 'ride'; me.car = v; hero.on = false; camPitch = .2; lookIdle = 9; camYaw = v.yaw;
       if (v.plane) say(touch ? 'Hold Faster to build speed, then pull the stick down to climb.' : `Hold W for power. Past ${Math.round(v.spec.lift * 3.6)} km/h, hold the down arrow to climb.`, 8);
     } else leave();

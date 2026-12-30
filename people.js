@@ -1,4 +1,4 @@
-// Tern Island: the people themselves. Bodies, faces, hands and clothes are sculpted from smoothly blended
+// CSMIA Simulator: the people themselves. Bodies, faces, hands and clothes are sculpted from smoothly blended
 // shapes when the game loads, then tied to a skeleton so they bend like cloth and skin instead of hinges.
 const People = (() => {
   const T = THREE, { curve } = Models, { mats } = Look, PI = Math.PI, TAU = PI * 2, abs = Math.abs, hyp = Math.hypot;

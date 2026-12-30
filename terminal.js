@@ -1,4 +1,4 @@
-// Tern Island: Terminal 2. One white coffered roof on flared columns, four concourses spreading in an X,
+// CSMIA Simulator: Terminal 2. One white coffered roof on flared columns, four concourses spreading in an X,
 // departures on the upper floor and arrivals below. Original design in the spirit of grand modern pavilions.
 const Terminal = (() => {
   const T = THREE, { Mesher, C, solid, rnd } = World, { mats, uni } = Look, PI = Math.PI;

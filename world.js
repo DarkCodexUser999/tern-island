@@ -1,4 +1,4 @@
-// Tern Island: terrain, airfield, town and scenery.
+// CSMIA Simulator: terrain, airfield, town and scenery.
 // Units are metres. +x is east, +z is south, y is up. Vehicles and people face +z at yaw 0.
 const World = (() => {
   const T = THREE;
@@ -539,7 +539,7 @@ const World = (() => {
   function place(x, z, y) {
     const r = Math.hypot(x, z);
     const t = Terminal.place(x, z, y); if (t) return t;
-    if (Math.abs(x) < 545 && z > -65 && z < 335) return 'Tern Island Airfield';
+    if (Math.abs(x) < 545 && z > -65 && z < 335) return 'Airfield';
     if (inTown(x, z, 10)) return Math.abs(x) < 60 && z > 440 && z < 540 ? 'Market square' : 'Lowtide town';
     if (Math.abs(x) < 24 && z > 850 && z < 1026) return 'The long pier';
     if (Math.hypot(x - 640, z + 610) < 90) return 'Lighthouse head';

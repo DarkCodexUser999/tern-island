@@ -1,4 +1,4 @@
-// Tern Island: the player as a passenger, the flight information boards, and what the airport sounds like.
+// CSMIA Simulator: the player as a passenger, the flight information boards, and what the airport sounds like.
 const Travel = (() => {
   const T = THREE, W = World, { Mesher, mats, clamp, lerp, smooth } = W, PI = Math.PI, hyp = Math.hypot, { ease, pick, rand, wrap } = Flow;
   let env, me, hero, fl, J, A, S, now = 0, dt = 0, pass = null, act = null, view = 0, cabin, fellows = [], shade, card, tipT = 0;
@@ -56,7 +56,7 @@ const Travel = (() => {
   // ---------- on board ----------
   const trip = { fresh: false, called: false, fast: false };
   function getOn() { fade('', () => { me.mode = 'seat'; me.car = null; me.speed = 0; hero.on = false; view = 0; trip.fresh = true; trip.called = trip.fast = false; show(true); env.look(-1.62, .05); env.labels(); drawCard(true); env.say(`Seat ${SEAT.no}, by the window. ${touch() ? 'Drag' : 'Move the mouse'} to look round.`, 6); }); }
-  function getOff() { fade('', () => { const home = !trip.fresh; me.mode = 'foot'; show(false); me.pos.set(-42.4, 3.66, 170.1); wasAt.copy(me.pos); me.vy = 0; me.yaw = PI / 2; hero.pos.copy(me.pos); hero.yaw = PI / 2; hero.on = true; env.look(PI / 2, .14, true); if (home) { pass = null; card.hidden = true; env.say(`Welcome back to Tern Island. That was ${fl.back} from ${fl.from}.`, 6); } env.labels(); }); }
+  function getOff() { fade('', () => { const home = !trip.fresh; me.mode = 'foot'; show(false); me.pos.set(-42.4, 3.66, 170.1); wasAt.copy(me.pos); me.vy = 0; me.yaw = PI / 2; hero.pos.copy(me.pos); hero.yaw = PI / 2; hero.on = true; env.look(PI / 2, .14, true); if (home) { pass = null; card.hidden = true; env.say(`Welcome back. That was ${fl.back} from ${fl.from}.`, 6); } env.labels(); }); }
   function show(on) { cabin.visible = on && view === 0; for (const f of fellows) f.b.on = on && view === 0; env.near(on && view === 0 ? .16 : .5); }
   function swap() { view = 1 - view; show(true); env.look(view ? J.yaw + 2.4 : -1.62, view ? .2 : .05); }
   function fly() {
@@ -134,7 +134,7 @@ const Travel = (() => {
     Airport.on((what, l) => {
       const [no, to] = [fl.no, fl.to]; if (what === 'boarding') announce(`${no} to ${to} is now boarding at gate 1.`, `Tern Air flight ${no.replace('TN ', '')} to ${to} is now boarding at gate one.`); if (what === 'last') announce(`Final call for ${no} to ${to}, gate 1.`, `This is the final call for flight ${no.replace('TN ', '')} to ${to}. Please go to gate one.`);
       if (what === 'missed' && pass) { issue(fl.n + 1); env.say(`${no} has closed. You are booked on ${pass.no} to ${pass.to} instead.`, 6, true); } if (what === 'beep' && hyp(l.x - me.pos.x, 236 - me.pos.z) < 16) beep(2); if (what === 'scan' && hyp(-30 - me.pos.x, 202 - me.pos.z) < 14) tone(1500, 0, .09, .07);
-      if (me.mode === 'seat') { if (what === 'push') env.say('Doors are closed. Pushing back.', 4); if (what === 'takeoff') env.say(`Off to ${to}.`, 4); if (what === 'final') env.say('Nearly home. The island is off the right wing.', 5); if (what === 'around') env.say('Something is on the runway. Going round again.', 4); if (what === 'touch') env.say('Welcome back to Tern Island.', 4); if (what === 'door') env.say('The door is open.', 3); }
+      if (me.mode === 'seat') { if (what === 'push') env.say('Doors are closed. Pushing back.', 4); if (what === 'takeoff') env.say(`Off to ${to}.`, 4); if (what === 'final') env.say('Nearly home. The island is off the right wing.', 5); if (what === 'around') env.say('Something is on the runway. Going round again.', 4); if (what === 'touch') env.say('Welcome back.', 4); if (what === 'door') env.say('The door is open.', 3); }
     });
   }
   return { make, tick, offer, use, guard, fly, look, swap, warp, fadeTick, getUp, get pass() { return pass; }, set pass(n) { issue(n); }, ticket, get view() { return view; } };

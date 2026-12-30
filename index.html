@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tern Island</title>
-<meta name="claude:search" content="Tern Island is an original 3D open-world game prototype played in the browser. Walk through a grand airport terminal with a white coffered ceiling, check in, go through security, board a jet and fly from a window seat while ground crew load bags outside. Or borrow any car, drive the town and coast road, and fly one of three planes yourself. Day and night. Also: airport game, airport simulator, flying and driving sandbox, free-roam island.">
+<title>CSMIA Simulator</title>
+<meta name="claude:search" content="CSMIA Simulator is an unofficial, fan-made 3D open-world airport game played in the browser. Walk through a grand airport terminal with a white coffered ceiling, check in, go through security, board a jet and fly from a window seat while ground crew load bags outside. Or borrow any car, drive the town and coast road, and fly one of three planes yourself. Day and night. Also: airport game, airport simulator, flying and driving sandbox, free-roam island.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
 <style>
@@ -17,8 +17,9 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 [hidden]{display:none!important}
 
 #title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(18px,4vw,52px);background:linear-gradient(#123c4a00 35%,#123c4af2 88%);color:var(--cream);overflow:auto}
-#title h1{margin:auto 0 0;font-size:clamp(52px,11vw,132px);line-height:.92;font-weight:900;letter-spacing:-.035em}
+#title h1{margin:auto 0 0;font-size:clamp(46px,9.4vw,124px);line-height:.95;font-weight:900;letter-spacing:-.035em}
 #title p{margin:12px 0 20px;max-width:46ch;font-size:clamp(16px,2vw,19px)}
+#title #fine{margin:18px 0 0;max-width:none;font-size:14px;opacity:.85}
 #row{display:flex;flex-wrap:wrap;gap:20px 34px;align-items:center}
 #go{min-height:58px;padding:6px 34px 2px;border-radius:8px;background:var(--coral);color:#fff;font-weight:900;font-size:22px;box-shadow:0 5px 0 #a93328}
 #go:active{transform:translateY(3px);box-shadow:0 2px 0 #a93328}
@@ -52,7 +53,7 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="3D view of Tern Island"></canvas>
+<canvas id="view" aria-label="3D view of CSMIA Simulator"></canvas>
 
 <div id="hud" hidden>
   <div id="place"><span id="where">Terminal</span><small id="clock">16:30</small></div>
@@ -73,14 +74,15 @@ kbd{display:inline-block;min-width:28px;padding:3px 7px 1px;border-radius:5px;ba
 </div>
 
 <section id="title">
-  <h1>Tern Island</h1>
-  <p id="intro">One island, one busy airport, nowhere you have to be. Catch a flight, borrow a car, or take a plane up yourself.</p>
+  <h1>CSMIA Simulator</h1>
+  <p id="intro">One busy airport, one big city, nowhere you have to be. Catch a flight, borrow a car, or take a plane up yourself.</p>
   <div id="row">
     <button id="go" disabled>Loading</button>
     <ul id="keys">
-      <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move</li><li>Mouse look</li><li><kbd>E</kbd> use or get in</li><li><kbd>M</kbd> map</li>
+      <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move</li><li>Mouse look</li><li><kbd>E</kbd> use or get in</li><li><kbd>M</kbd> map</li><li><kbd>0</kbd> to <kbd>2</kbd> graphics LEVEL</li>
     </ul>
   </div>
+  <p id="fine">An unofficial, fan-made game. It is not connected with or endorsed by the airport in Mumbai or the companies that run it.</p>
 </section>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

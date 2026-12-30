@@ -1,4 +1,4 @@
-// Tern Island: how people and luggage get about. A map of where one can walk, routes across it,
+// CSMIA Simulator: how people and luggage get about. A map of where one can walk, routes across it,
 // steering round one another, queues, escalators, and bags that are pulled, carried and conveyed.
 const Flow = (() => {
   const T = THREE, W = World, { Mesher, mats, clamp, lerp, smooth } = W, PI = Math.PI, hyp = Math.hypot;

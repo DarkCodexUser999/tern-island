@@ -1,4 +1,4 @@
-// Tern Island: the airside machinery. The scheduled jet, its boarding bridge, and the vehicles that serve it.
+// CSMIA Simulator: the airside machinery. The scheduled jet, its boarding bridge, and the vehicles that serve it.
 // airport.js decides what they all do; this file knows how they look and move.
 const Apron = (() => {
   const T = THREE, W = World, { Mesher, mats, solid, shift, clamp, lerp, smooth } = W, PI = Math.PI, hyp = Math.hypot;

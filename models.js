@@ -1,4 +1,4 @@
-// Tern Island: curved bodywork for cars, aircraft and people. All designs are original.
+// CSMIA Simulator: curved bodywork for cars, aircraft and people. All designs are original.
 // A model fills several parts (body, glass, trim, chrome, lens), one mesh per material.
 const Models = (() => {
   const T = THREE, { Mesher, mats } = World, PI = Math.PI;

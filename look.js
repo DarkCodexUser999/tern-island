@@ -1,4 +1,4 @@
-// Tern Island: generated surface textures, physically based materials, sky, sea, grass and the final picture.
+// CSMIA Simulator: generated surface textures, physically based materials, sky, sea, grass and the final picture.
 const Look = (() => {
   const T = THREE, N = 512;
 

@@ -1,4 +1,4 @@
-// Tern Island: how everyone moves, the player included.
+// CSMIA Simulator: how everyone moves, the player included.
 // A pose says where the hands, feet, hips, back and head should be, and the joints are worked out from that.
 // Walking and running follow measured human joint angles, and a foot on the ground stays where it landed.
 const Crowd = (() => {

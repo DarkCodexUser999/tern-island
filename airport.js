@@ -1,4 +1,4 @@
-// Tern Island: the airport at work. One jet flies a short round trip again and again,
+// CSMIA Simulator: the airport at work. One jet flies a short round trip again and again,
 // and passengers, bags, vehicles and staff all move around it.
 const Airport = (() => {
   const T = THREE, W = World, { clamp, lerp, smooth } = W, PI = Math.PI, hyp = Math.hypot, { LINES, PUSH } = Apron;

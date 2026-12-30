@@ -1,4 +1,4 @@
-// Tern Island: everything inside Terminal 2. Check-in, security, shops and gates upstairs; arrivals and baggage below.
+// CSMIA Simulator: everything inside Terminal 2. Check-in, security, shops and gates upstairs; arrivals and baggage below.
 // Shop, airline and place names are invented.
 const Interior = (() => {
   const T = THREE, { Mesher, solid, rnd } = World, PI = Math.PI, F = 5, G0 = .08, UP = new T.Vector3(0, 1, 0);
@@ -187,7 +187,7 @@ const Interior = (() => {
     for (const [x, z, y] of [[-14, 267.4, F], [14, 267.4, F], [-46, 267.4, F], [46, 267.4, F], [-22, 270.4, F], [22, 270.4, F], [-14, 271, G0], [40, 253.4, G0], [-44, 253.4, G0], [44, 271, G0]]) { for (let i = 0; i < 9; i++) cart(x - 1.2 + i * .30, z, PI / 2, y); solid(x, z, 3.6, .7, y, y + 1); }
     for (const x of [-62, -26, 26, 62]) { pot(x, 272.4, F, .9, 1.05); pot(x + 4, 272.4, F, .9, .9); } for (const x of [-50, 50]) { WD.box(x, F + .4, 272, 5, .08, .7, TIMBER); for (const q of [-2, 2]) S.box(x + q, F, 272, .3, .4, .6, '#cfc6b4'); solid(x, 272, 5, .7, F, F + .9); for (const q of [-1.6, 0, 1.6]) spots.seats.push({ x: x + q, z: 272.05, y: F, yaw: 0, area: 'kerb', busy: null }); }
     gantry('Departures   Doors 1 to 3', -19, 277.3, 6, { back: 'Drop-off', y: F + 3.1 }); gantry('Departures   Doors 1 to 3', 19, 277.3, 6, { back: 'Drop-off', y: F + 3.1 });
-    S.box(0, 18.9, 294.15, 34, .1, .1, DARK); write('TERN ISLAND INTERNATIONAL    TERMINAL 2', 0, 18.45, 294.06, 32, 1.5, 0, { bg: '#ecebe6', fg: '#1d4f5c', size: .72, px: 30, weight: 900 });
+    S.box(0, 18.9, 294.15, 34, .1, .1, DARK); write('CSMIA SIMULATOR    TERMINAL 2', 0, 18.45, 294.06, 32, 1.5, 0, { bg: '#ecebe6', fg: '#1d4f5c', size: .72, px: 30, weight: 900 });
 
     // terrace over the apron, with stairs down either side
     K.box(0, 4.4, 198.6, 13, .56, 4.4, '#c9c6bf'); PV.box(0, 4.9, 198.6, 13, .1, 4.4, '#bdb2a0'); solid(0, 198.6, 13, 4.4, 4.4, F); balustrade([-6.5, 196.4], [6.5, 196.4], F); for (const x of [-6, 6]) for (const z of [196.9, 200.2]) K.cyl(x, 0, z, .2, .2, 4.4, '#c9c6bf', 12);
